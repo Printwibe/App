@@ -1,32 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { PublicStoreSettings } from "@/lib/storefront";
 
-export interface PublicSettings {
-  storeName: string;
-  supportEmail: string;
-  phone: string;
-  address: string;
-  city: string;
-  state: string;
-  country: string;
-  postalCode: string;
-  businessHours: string;
-  aboutUs: string;
-  currency: string;
-  shippingCost?: number;
-  socialMedia?: {
-    facebook?: string;
-    twitter?: string;
-    instagram?: string;
-    linkedin?: string;
-  };
-  policies?: {
-    termsOfService?: string;
-    privacyPolicy?: string;
-    returnPolicy?: string;
-  };
-}
+export type PublicSettings = PublicStoreSettings;
 
 export function useSettings() {
   const [settings, setSettings] = useState<PublicSettings | null>(null);
