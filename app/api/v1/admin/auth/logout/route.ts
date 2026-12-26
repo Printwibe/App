@@ -1,14 +1,22 @@
-import { NextResponse } from "next/server"
-import { cookies } from "next/headers"
+import { NextResponse } from "next/server";
 
 export async function POST() {
   try {
-    const cookieStore = await cookies()
-    cookieStore.delete("admin-token")
+    const response = NextResponse.json({ message: "Logout successful" });
+    response.cookies.set("admin-token", "", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 0,
+      path: "/",
+    });
 
-    return NextResponse.json({ message: "Logout successful" })
+    return response;
   } catch (error) {
-    console.error("Logout error:", error)
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+    console.error("Logout error:", error);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 },
+    );
   }
 }

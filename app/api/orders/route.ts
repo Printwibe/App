@@ -1,11 +1,20 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { getCurrentUser } from "@/lib/auth";
-import type { Order, Cart, Product, CustomDesign } from "@/lib/types";
-import type { StoreSettings } from "@/app/api/v1/admin/settings/route";
-import { ObjectId } from "mongodb";
+import type { Order, Cart, CustomDesign } from "@/lib/types";
 import { put } from "@vercel/blob";
 import { Notifications } from "@/lib/models/notifications";
+import { getPaymentSettings } from "@/lib/models/payment-settings";
+import {
+  calculateServerOrderTotals,
+  CheckoutError,
+  claimPromoCodeUsage,
+  deductOrderStock,
+  getRequestUser,
+  isAllowedPaymentMethod,
+  releasePromoCodeUsage,
+  verifyRazorpaySignature,
+} from "@/lib/checkout";
 import {
   sendOrderConfirmationEmail,
   sendAdminOrderNotification,
@@ -21,7 +30,8 @@ function generateOrderId(): string {
 
 export async function POST(request: NextRequest) {
   try {
-    const user = await getCurrentUser();
+    const db = await getDatabase();
+    const user = await getRequestUser(request, db);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -32,12 +42,78 @@ export async function POST(request: NextRequest) {
       shippingAddress,
       razorpayPaymentId,
       razorpayOrderId,
-      discount,
+      razorpaySignature,
       promoCode,
-      manualPaymentDetails,
     } = body;
 
-    const db = await getDatabase();
+    if (!isAllowedPaymentMethod(paymentMethod)) {
+      return NextResponse.json(
+        {
+          error:
+            "Unsupported payment method. Please choose Razorpay (UPI, Cards, Net Banking & Wallets) or Cash on Delivery.",
+        },
+        { status: 400 }
+      );
+    }
+
+    // Honor enabled state from payment settings
+    const paymentSettings = await getPaymentSettings();
+    const razorpayEnabled = paymentSettings?.razorpay?.enabled ?? true;
+    const codEnabled = paymentSettings?.cod?.enabled ?? true;
+
+    if (paymentMethod === "razorpay" && !razorpayEnabled) {
+      return NextResponse.json(
+        { error: "Online payment (Razorpay) is currently disabled." },
+        { status: 400 }
+      );
+    }
+    if (paymentMethod === "cod" && !codEnabled) {
+      return NextResponse.json(
+        { error: "Cash on Delivery is currently disabled." },
+        { status: 400 }
+      );
+    }
+
+    if (
+      !shippingAddress ||
+      !shippingAddress.house ||
+      !shippingAddress.street ||
+      !shippingAddress.city ||
+      !shippingAddress.state ||
+      !shippingAddress.postalCode
+    ) {
+      return NextResponse.json(
+        { error: "Please provide a complete shipping address." },
+        { status: 400 }
+      );
+    }
+
+    // Verify Razorpay HMAC signature strictly BEFORE creating any paid order
+    if (paymentMethod === "razorpay") {
+      if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+        return NextResponse.json(
+          { error: "Missing Razorpay payment verification fields." },
+          { status: 400 }
+        );
+      }
+
+      const secret =
+        paymentSettings?.razorpay?.keySecret ||
+        process.env.RAZORPAY_KEY_SECRET ||
+        "";
+      const isValid = verifyRazorpaySignature(
+        String(razorpayOrderId),
+        String(razorpayPaymentId),
+        String(razorpaySignature),
+        secret
+      );
+      if (!isValid) {
+        return NextResponse.json(
+          { error: "Invalid Razorpay payment signature." },
+          { status: 400 }
+        );
+      }
+    }
 
     // Get user's cart
     const cart = await db
@@ -47,141 +123,93 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Cart is empty" }, { status: 400 });
     }
 
-    // Check inventory and prepare stock updates
-    const productsCollection = db.collection<Product>("products");
-    const stockUpdates: Array<{
-      productId: ObjectId;
-      variant: { size: string; color: string };
-      quantity: number;
-    }> = [];
-
-    for (const item of cart.items) {
-      const product = await productsCollection.findOne({ _id: item.productId });
-      if (!product) {
-        return NextResponse.json(
-          { error: `Product not found: ${item.productId}` },
-          { status: 400 },
-        );
+    // Compute authoritative GST-inclusive totals strictly from MongoDB.
+    // Ignores any client-sent unitPrice, customizationFee, discount, shippingCost, or total.
+    let totals;
+    try {
+      totals = await calculateServerOrderTotals(db, cart.items, promoCode);
+    } catch (err) {
+      if (err instanceof CheckoutError) {
+        return NextResponse.json({ error: err.message }, { status: err.status });
       }
-
-      const variant = product.variants.find(
-        (v) => v.size === item.variant.size && v.color === item.variant.color,
-      );
-
-      if (!variant) {
-        return NextResponse.json(
-          {
-            error: `Variant not found for ${product.name}: ${item.variant.size} - ${item.variant.color}`,
-          },
-          { status: 400 },
-        );
-      }
-
-      if (variant.stock < item.quantity) {
-        return NextResponse.json(
-          {
-            error: `Insufficient stock for ${product.name} (${item.variant.size} - ${item.variant.color}). Available: ${variant.stock}`,
-          },
-          { status: 400 },
-        );
-      }
-
-      stockUpdates.push({
-        productId: item.productId,
-        variant: item.variant,
-        quantity: item.quantity,
-      });
+      throw err;
     }
 
-    // Load store settings for shipping/tax configuration
-    const settings = await db.collection<StoreSettings>("settings").findOne({});
+    // If a promo code was supplied and is invalid/exhausted, reject explicitly
+    if (typeof promoCode === "string" && promoCode.trim().length > 0 && totals.promoError) {
+      return NextResponse.json({ error: totals.promoError }, { status: 400 });
+    }
 
-    // Calculate totals
-    const subtotal = cart.items.reduce(
-      (sum, item) =>
-        sum + (item.unitPrice + item.customizationFee) * item.quantity,
-      0,
-    );
-    const shipping =
-      settings?.shippingCost !== undefined
-        ? Number(settings.shippingCost) || 0
-        : 0;
-    const discountAmount = discount || 0;
-    const total = subtotal + shipping - discountAmount;
+    // Check variant stock availability
+    for (const priced of totals.items) {
+      if (priced.matchedVariant.stock < priced.quantity) {
+        const label =
+          priced.variant.sku ||
+          `${priced.variant.size} - ${priced.variant.color}`;
+        return NextResponse.json(
+          {
+            error: `Insufficient stock for ${priced.name} (${label}). Available: ${priced.matchedVariant.stock}`,
+          },
+          { status: 400 }
+        );
+      }
+    }
 
     // Generate order ID early for blob path
     const orderId = generateOrderId();
 
-    // Upload designs to Vercel Blob (only when order is placed)
+    // Upload any legacy base64 designs to Vercel Blob (modern uploads already store Blob URLs)
     const uploadedDesignsMap = new Map<number, any>();
     const uploadFailures: string[] = [];
 
     for (let i = 0; i < cart.items.length; i++) {
       const item = cart.items[i];
 
-      // Handle new customizationData format
       if (
         item.customizationData &&
-        item.customizationData.designLibrary &&
-        item.customizationData.viewDesigns
+        Array.isArray(item.customizationData.designLibrary) &&
+        item.customizationData.viewDesigns &&
+        item.customizationData.designLibrary.some((d: any) =>
+          typeof d?.url === "string" && d.url.startsWith("data:")
+        )
       ) {
         const uploadedDesigns: Record<number, any> = {};
-        const expectedViews = Object.keys(
-          item.customizationData.viewDesigns,
-        ).length;
-
-        // Create a map of design IDs to library items for quick lookup
+        const expectedViews = Object.keys(item.customizationData.viewDesigns).length;
         const designMap = new Map(
           item.customizationData.designLibrary.map((design: any) => [
             design.id,
             design,
-          ]),
+          ])
         );
 
-        // Process each view design
         for (const [viewIndex, viewDesign] of Object.entries(
-          item.customizationData.viewDesigns,
+          item.customizationData.viewDesigns
         ) as [string, any][]) {
           const libraryDesign = designMap.get(viewDesign.designId);
-          if (!libraryDesign) continue;
+          if (!libraryDesign || !libraryDesign.url?.startsWith("data:")) continue;
 
           try {
-            // Upload raw design file
             const base64Data = libraryDesign.url.split(",")[1];
-            const byteCharacters = atob(base64Data);
-            const byteNumbers = new Array(byteCharacters.length);
-            for (let j = 0; j < byteCharacters.length; j++) {
-              byteNumbers[j] = byteCharacters.charCodeAt(j);
-            }
-            const byteArray = new Uint8Array(byteNumbers);
+            const byteArray = Buffer.from(base64Data, "base64");
             const fileBlob = new Blob([byteArray], { type: "image/png" });
 
             const timestamp = Date.now();
             const sanitizedFilename = libraryDesign.name.replace(
               /[^a-zA-Z0-9.-]/g,
-              "_",
+              "_"
             );
             const blobPath = `designs/${user._id}/orders/${orderId}/view-${viewIndex}/${timestamp}-${sanitizedFilename}`;
 
-            const blob = await put(blobPath, fileBlob, {
-              access: "public",
-            });
+            const blob = await put(blobPath, fileBlob, { access: "public" });
 
-            // Also upload positioned preview if available
             let previewBlobUrl = null;
-            if (viewDesign.preview) {
+            if (viewDesign.preview && viewDesign.preview.startsWith("data:")) {
               try {
                 const previewBase64 = viewDesign.preview.split(",")[1];
-                const previewBytes = atob(previewBase64);
-                const previewByteNumbers = new Array(previewBytes.length);
-                for (let k = 0; k < previewBytes.length; k++) {
-                  previewByteNumbers[k] = previewBytes.charCodeAt(k);
-                }
-                const previewByteArray = new Uint8Array(previewByteNumbers);
+                const previewByteArray = Buffer.from(previewBase64, "base64");
                 const previewBlob = new Blob([previewByteArray], {
                   type: "image/png",
                 });
-
                 const previewBlobPath = `designs/${user._id}/orders/${orderId}/view-${viewIndex}/${timestamp}-preview-${sanitizedFilename}`;
                 const previewUpload = await put(previewBlobPath, previewBlob, {
                   access: "public",
@@ -190,14 +218,11 @@ export async function POST(request: NextRequest) {
               } catch (previewError) {
                 console.error(
                   `Failed to upload preview for view ${viewIndex}:`,
-                  previewError,
+                  previewError
                 );
               }
             }
 
-            // Save to database
-            const designsCollection =
-              db.collection<CustomDesign>("customDesigns");
             const newDesign: CustomDesign = {
               userId: user._id!,
               productId: item.productId,
@@ -214,16 +239,18 @@ export async function POST(request: NextRequest) {
               },
               customPosition: viewDesign.customPosition,
               designType: `view-${viewIndex}`,
-              orderId: orderId,
+              orderId,
               savedToLibrary: false,
               status: "pending",
               createdAt: new Date(),
               updatedAt: new Date(),
             };
 
-            const result = await designsCollection.insertOne(newDesign);
+            const result = await db
+              .collection<CustomDesign>("customDesigns")
+              .insertOne(newDesign);
 
-            uploadedDesigns[parseInt(viewIndex)] = {
+            uploadedDesigns[Number.parseInt(viewIndex, 10)] = {
               designId: result.insertedId.toString(),
               fileUrl: blob.url,
               fileName: newDesign.fileName,
@@ -233,25 +260,22 @@ export async function POST(request: NextRequest) {
           } catch (uploadError) {
             console.error(
               `Failed to upload design for view ${viewIndex}:`,
-              uploadError,
+              uploadError
             );
             uploadFailures.push(
-              `Item ${i + 1} - View ${parseInt(viewIndex) + 1}: ${
+              `Item ${i + 1} - View ${Number.parseInt(viewIndex, 10) + 1}: ${
                 uploadError instanceof Error
                   ? uploadError.message
                   : "Upload failed"
-              }`,
+              }`
             );
           }
         }
 
-        // Check if all expected designs were uploaded
         const uploadedCount = Object.keys(uploadedDesigns).length;
         if (uploadedCount < expectedViews) {
           uploadFailures.push(
-            `Item ${
-              i + 1
-            }: Only ${uploadedCount} of ${expectedViews} designs uploaded successfully`,
+            `Item ${i + 1}: Only ${uploadedCount} of ${expectedViews} designs uploaded successfully`
           );
         }
 
@@ -259,302 +283,187 @@ export async function POST(request: NextRequest) {
           viewDesigns: uploadedDesigns,
           notes: item.customizationData.notes,
         });
-      }
-      // Handle legacy tempDesigns format
-      else if (item.tempDesigns) {
-        const uploadedDesigns: any = {};
-
-        // Process each design area
-        for (const areaType of [
-          "front",
-          "back",
-          "wraparound",
-          "preview",
-        ] as const) {
-          const tempDesign = item.tempDesigns[areaType];
-          if (!tempDesign) continue;
-
-          // Skip URL-based designs (already have URL)
-          if (tempDesign.isUrl) {
-            uploadedDesigns[areaType] = {
-              designId: `url-${Date.now()}`,
-              fileUrl: tempDesign.preview,
-              fileName: "url-design",
-            };
-            continue;
-          }
-
-          // Upload local file designs to Vercel Blob
-          try {
-            // Convert base64 to Blob
-            const base64Data = tempDesign.preview.split(",")[1];
-            const byteCharacters = atob(base64Data);
-            const byteNumbers = new Array(byteCharacters.length);
-            for (let j = 0; j < byteCharacters.length; j++) {
-              byteNumbers[j] = byteCharacters.charCodeAt(j);
-            }
-            const byteArray = new Uint8Array(byteNumbers);
-            const fileBlob = new Blob([byteArray], {
-              type: tempDesign.fileType || "image/png",
-            });
-
-            // Upload to Vercel Blob with organized path
-            const timestamp = Date.now();
-            const sanitizedFilename =
-              tempDesign.fileName?.replace(/[^a-zA-Z0-9.-]/g, "_") ||
-              `design-${timestamp}.png`;
-            const blobPath = `designs/${user._id}/orders/${orderId}/${areaType}/${timestamp}-${sanitizedFilename}`;
-
-            const blob = await put(blobPath, fileBlob, {
-              access: "public",
-            });
-
-            // Save to database
-            const designsCollection =
-              db.collection<CustomDesign>("customDesigns");
-            const newDesign: CustomDesign = {
-              userId: user._id!,
-              productId: item.productId,
-              fileName: tempDesign.fileName || `design-${timestamp}.png`,
-              fileUrl: blob.url,
-              fileType: tempDesign.fileType || "image/png",
-              fileSize: fileBlob.size,
-              dimensions: { width: 500, height: 500 },
-              printArea: { x: 50, y: 50, width: 200, height: 200 },
-              customPosition: tempDesign.customPosition || undefined,
-              designType: areaType,
-              orderId: orderId,
-              savedToLibrary: false,
-              status: "pending",
-              createdAt: new Date(),
-              updatedAt: new Date(),
-            };
-
-            const result = await designsCollection.insertOne(newDesign);
-
-            uploadedDesigns[areaType] = {
-              designId: result.insertedId.toString(),
-              fileUrl: blob.url,
-              fileName: newDesign.fileName,
-            };
-          } catch (uploadError) {
-            console.error(`Failed to upload ${areaType} design:`, uploadError);
-            uploadFailures.push(
-              `Item ${i + 1} - ${areaType}: ${
-                uploadError instanceof Error
-                  ? uploadError.message
-                  : "Upload failed"
-              }`,
-            );
-          }
-        }
-
-        uploadedDesignsMap.set(i, uploadedDesigns);
+      } else if (item.customizationData) {
+        // Modern Blob-backed customizationData
+        uploadedDesignsMap.set(i, {
+          viewDesigns: item.customizationData.viewDesigns,
+          uploads: item.customizationData.uploads,
+          placement: item.customizationData.placement,
+          mode: item.customizationData.mode,
+          notes: item.customizationData.notes,
+        });
       }
     }
 
-    // Check if there were any critical upload failures
     if (uploadFailures.length > 0) {
-      console.error("Design upload failures:", uploadFailures);
       return NextResponse.json(
         {
           error: "Failed to upload custom designs. Please try again.",
           details: uploadFailures,
         },
-        { status: 500 },
+        { status: 500 }
       );
     }
 
-    // Create order
+    const orderItems = totals.items.map((priced, index) => {
+      const uploadedDesigns = uploadedDesignsMap.get(index);
+      const rawItem = cart.items[index];
+
+      return {
+        productId: priced.productId,
+        name: priced.name,
+        variant: priced.variant,
+        quantity: priced.quantity,
+        isCustomized: priced.isCustomized,
+        viewDesigns: uploadedDesigns?.viewDesigns || undefined,
+        customizationNotes: uploadedDesigns?.notes || undefined,
+        customizationData: rawItem?.customizationData || undefined,
+        unitPrice: priced.unitPrice,
+        customizationFee: priced.customizationFee,
+        itemTotal: priced.itemTotal,
+      };
+    });
+
     const order: Order = {
       orderId,
       userId: user._id!,
-      items: cart.items.map((item, index) => {
-        const uploadedDesigns = uploadedDesignsMap.get(index);
-
-        return {
-          productId: item.productId,
-          name: "", // Would be populated from product lookup
-          variant: item.variant,
-          quantity: item.quantity,
-          isCustomized: item.isCustomized,
-          // New format: viewDesigns (numbered views 0, 1, 2, etc.)
-          viewDesigns: uploadedDesigns?.viewDesigns
-            ? uploadedDesigns.viewDesigns
-            : undefined,
-          // Legacy format: customDesigns (front/back/wraparound/preview)
-          customDesigns:
-            uploadedDesigns &&
-            (uploadedDesigns.front ||
-              uploadedDesigns.back ||
-              uploadedDesigns.wraparound ||
-              uploadedDesigns.preview)
-              ? {
-                  front: uploadedDesigns.front,
-                  back: uploadedDesigns.back,
-                  wraparound: uploadedDesigns.wraparound,
-                  preview: uploadedDesigns.preview,
-                  notes: item.tempDesigns?.notes,
-                }
-              : item.customDesigns
-                ? {
-                    front: item.customDesigns.frontDesignId
-                      ? {
-                          designId: item.customDesigns.frontDesignId,
-                          fileUrl: "", // Would be populated from design lookup
-                          fileName: "",
-                        }
-                      : undefined,
-                    back: item.customDesigns.backDesignId
-                      ? {
-                          designId: item.customDesigns.backDesignId,
-                          fileUrl: "", // Would be populated from design lookup
-                          fileName: "",
-                        }
-                      : undefined,
-                    wraparound: item.customDesigns.wraparoundDesignId
-                      ? {
-                          designId: item.customDesigns.wraparoundDesignId,
-                          fileUrl: "", // Would be populated from design lookup
-                          fileName: "",
-                        }
-                      : undefined,
-                    preview: item.customDesigns.previewDesignId
-                      ? {
-                          designId: item.customDesigns.previewDesignId,
-                          fileUrl: "", // Would be populated from design lookup
-                          fileName: "",
-                        }
-                      : undefined,
-                    notes: item.customDesigns.notes,
-                  }
-                : undefined,
-          customizationNotes: uploadedDesigns?.notes,
-          // Legacy support
-          customDesign: item.customDesignId
-            ? {
-                designId: item.customDesignId,
-                fileUrl: "", // Would be populated from design lookup
-                fileName: "",
-                printArea: { x: 0, y: 0, width: 0, height: 0 },
-              }
-            : undefined,
-          unitPrice: item.unitPrice,
-          customizationFee: item.customizationFee,
-          itemTotal: (item.unitPrice + item.customizationFee) * item.quantity,
-        };
-      }),
+      items: orderItems,
       shippingAddress: {
         type: shippingAddress.type || "home",
-        house: shippingAddress.house,
-        street: shippingAddress.street,
-        city: shippingAddress.city,
-        state: shippingAddress.state,
-        postalCode: shippingAddress.postalCode,
-        country: shippingAddress.country,
-        isDefault: shippingAddress.isDefault || false,
+        house: String(shippingAddress.house).trim(),
+        street: String(shippingAddress.street).trim(),
+        city: String(shippingAddress.city).trim(),
+        state: String(shippingAddress.state).trim(),
+        postalCode: String(shippingAddress.postalCode).trim(),
+        country: shippingAddress.country || "India",
+        isDefault: Boolean(shippingAddress.isDefault),
       },
       paymentMethod,
-      paymentStatus:
-        paymentMethod === "cod" ||
-        paymentMethod === "manual_upi" ||
-        paymentMethod === "manual_qr"
-          ? "pending"
-          : "paid",
-      razorpayOrderId,
-      razorpayPaymentId,
-      manualPaymentDetails:
-        paymentMethod === "manual_upi" || paymentMethod === "manual_qr"
-          ? manualPaymentDetails
-          : undefined,
+      paymentStatus: paymentMethod === "razorpay" ? "paid" : "pending",
+      razorpayOrderId:
+        paymentMethod === "razorpay" ? String(razorpayOrderId) : undefined,
+      razorpayPaymentId:
+        paymentMethod === "razorpay" ? String(razorpayPaymentId) : undefined,
       orderStatus: "confirmed",
-      subtotal,
-      shipping,
-      discount: discountAmount,
-      promoCode: promoCode || undefined,
-      total,
+      subtotal: totals.subtotal,
+      shipping: totals.shipping,
+      tax: 0,
+      discount: totals.discount,
+      promoCode: totals.appliedPromoCode,
+      total: totals.total,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
 
-    const insertResult = await db.collection<Order>("orders").insertOne(order);
-
-    // Create notification for new order
-    const hasCustomizedItems = cart.items.some((item) => item.isCustomized);
-    await Notifications.create({
-      type: hasCustomizedItems ? "customized_order" : "new_order",
-      title: hasCustomizedItems ? "New Customized Order" : "New Order Placed",
-      message: `Order ${orderId} has been placed${
-        hasCustomizedItems ? " with custom designs" : ""
-      }. Total: ₹${total.toFixed(2)}`,
-      orderId: insertResult.insertedId.toString(),
-      orderNumber: orderId,
-      isRead: false,
-    });
-
-    // Deduct inventory for confirmed orders
-    for (const update of stockUpdates) {
-      await productsCollection.updateOne(
-        {
-          _id: update.productId,
-          "variants.size": update.variant.size,
-          "variants.color": update.variant.color,
-        },
-        {
-          $inc: { "variants.$.stock": -update.quantity },
-          $set: { updatedAt: new Date() },
-        },
-      );
+    // Atomically enforce promo usageLimit and increment usedCount right before order insertion
+    let promoClaimed = false;
+    if (totals.appliedPromoCode) {
+      const claimed = await claimPromoCodeUsage(db, totals.appliedPromoCode);
+      if (!claimed) {
+        return NextResponse.json(
+          { error: "This promo code has reached its usage limit or is no longer valid." },
+          { status: 400 }
+        );
+      }
+      promoClaimed = true;
     }
+
+    let insertResult;
+    try {
+      insertResult = await db.collection<Order>("orders").insertOne(order);
+    } catch (insertError) {
+      if (promoClaimed && totals.appliedPromoCode) {
+        try {
+          await releasePromoCodeUsage(db, totals.appliedPromoCode);
+        } catch (rollbackErr) {
+          console.error("Promo usage rollback failed:", rollbackErr);
+        }
+      }
+      throw insertError;
+    }
+
+    // Deduct inventory by canonical sku (legacy { size, color } fallback)
+    await deductOrderStock(
+      db,
+      totals.items.map((item) => ({
+        productId: item.productId,
+        variant: item.variant,
+        quantity: item.quantity,
+      }))
+    );
 
     // Clear cart
     await db.collection<Cart>("carts").deleteOne({ userId: user._id });
 
-    // Send confirmation emails
-    const emailData = {
-      orderId: insertResult.insertedId.toString(),
-      orderNumber: orderId,
-      customerEmail: user.email,
-      customerName: user.name || "Customer",
-      total,
-      items: cart.items.map((item) => ({
-        name: item.name,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        customizationFee: item.customizationFee,
-      })),
-      shippingAddress,
-      paymentMethod,
-      customizedItems: hasCustomizedItems,
-    };
+    const hasCustomizedItems = totals.items.some((item) => item.isCustomized);
 
-    // Send to customer
-    await sendOrderConfirmationEmail(emailData);
+    try {
+      await Notifications.create({
+        type: hasCustomizedItems ? "customized_order" : "new_order",
+        title: hasCustomizedItems ? "New Customized Order" : "New Order Placed",
+        message: `Order ${orderId} has been placed${
+          hasCustomizedItems ? " with custom designs" : ""
+        }. Total: ₹${totals.total.toFixed(2)}`,
+        orderId: insertResult.insertedId.toString(),
+        orderNumber: orderId,
+        isRead: false,
+      });
+    } catch (notifErr) {
+      console.error("Notification creation error:", notifErr);
+    }
 
-    // Send to admin
-    await sendAdminOrderNotification(emailData);
+    try {
+      const emailData = {
+        orderId: insertResult.insertedId.toString(),
+        orderNumber: orderId,
+        customerEmail: user.email,
+        customerName: user.name || "Customer",
+        total: totals.total,
+        items: totals.items.map((item) => ({
+          name: item.name,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          customizationFee: item.customizationFee,
+        })),
+        shippingAddress: order.shippingAddress,
+        paymentMethod,
+        customizedItems: hasCustomizedItems,
+      };
+      await sendOrderConfirmationEmail(emailData);
+      await sendAdminOrderNotification(emailData);
+    } catch (emailErr) {
+      console.error("Order email notification error:", emailErr);
+    }
 
     return NextResponse.json({
       message: "Order placed successfully",
       orderId,
+      totals: {
+        subtotal: totals.subtotal,
+        discount: totals.discount,
+        shipping: totals.shipping,
+        tax: 0,
+        total: totals.total,
+      },
     });
   } catch (error) {
     console.error("Order creation error:", error);
     return NextResponse.json(
       { error: "Internal server error" },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const user = await getCurrentUser();
+    const db = await getDatabase();
+    const user =
+      (await getRequestUser(request, db)) ?? (await getCurrentUser());
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const db = await getDatabase();
     const orders = await db
       .collection<Order>("orders")
       .find({ userId: user._id })
@@ -566,7 +475,7 @@ export async function GET() {
     console.error("Orders fetch error:", error);
     return NextResponse.json(
       { error: "Internal server error" },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }

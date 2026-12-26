@@ -23,10 +23,57 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const { id } = await params
 
     await connectDB()
-    const order = await Order.findById(id)
+    const db = await getDatabase()
+    const orderQuery = ObjectId.isValid(id)
+      ? { $or: [{ _id: new ObjectId(id) }, { orderId: id }] }
+      : { orderId: id }
 
+    const orders = await db
+      .collection<OrderType>("orders")
+      .aggregate([
+        { $match: orderQuery },
+        { $limit: 1 },
+        {
+          $lookup: {
+            from: "users",
+            localField: "userId",
+            foreignField: "_id",
+            as: "user",
+          },
+        },
+        {
+          $unwind: {
+            path: "$user",
+            preserveNullAndEmptyArrays: true,
+          },
+        },
+        {
+          $project: {
+            "user.password": 0,
+          },
+        },
+      ])
+      .toArray()
+
+    const order = orders[0]
     if (!order) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 })
+    }
+
+    // Safely enrich product images/names for items with valid productId
+    const productsCollection = db.collection("products")
+    if (Array.isArray(order.items)) {
+      for (const item of order.items) {
+        if (item.productId && ObjectId.isValid(String(item.productId))) {
+          const product = await productsCollection.findOne({
+            _id: new ObjectId(String(item.productId)),
+          })
+          if (product) {
+            item.name = item.name || product.name || "Product"
+            item.productImage = product.images?.[0] || item.productImage || null
+          }
+        }
+      }
     }
 
     return NextResponse.json({ order })

@@ -5,8 +5,8 @@ interface RateLimitEntry {
 
 const rateLimitStore = new Map<string, RateLimitEntry>()
 
-// Clean up old entries every 10 minutes
-setInterval(() => {
+// Clean up old entries every 10 minutes (unref so it doesn't keep tests/CLI alive)
+const cleanupTimer = setInterval(() => {
   const now = Date.now()
   for (const [key, entry] of rateLimitStore.entries()) {
     if (entry.resetTime < now) {
@@ -14,6 +14,7 @@ setInterval(() => {
     }
   }
 }, 10 * 60 * 1000)
+cleanupTimer.unref?.()
 
 interface RateLimitConfig {
   windowMs: number // Time window in milliseconds
@@ -82,6 +83,29 @@ export function getIdentifier(request: Request): string {
 }
 
 /**
+ * Reset in-memory rate limit counters (useful in automated tests)
+ */
+export function resetRateLimits(prefix?: string): void {
+  if (!prefix) {
+    rateLimitStore.clear()
+    return
+  }
+  for (const key of rateLimitStore.keys()) {
+    if (key.startsWith(prefix)) {
+      rateLimitStore.delete(key)
+    }
+  }
+}
+
+export function resetBulkUploadRateLimit(): void {
+  resetRateLimits("bulk-upload:")
+}
+
+export function resetBulkQuoteRateLimit(): void {
+  resetRateLimits("bulk-quote:")
+}
+
+/**
  * Predefined rate limit configurations
  */
 export const rateLimits = {
@@ -101,6 +125,18 @@ export const rateLimits = {
   upload: {
     windowMs: 60 * 1000, // 1 minute
     maxRequests: 5, // 5 uploads per minute
+  },
+
+  // Public bulk quote uploads - rate-limited per IP
+  bulkUpload: {
+    windowMs: 10 * 60 * 1000, // 10 minutes
+    maxRequests: 10, // 10 uploads per 10 minutes per IP
+  },
+
+  // Public bulk quote submissions
+  bulkQuote: {
+    windowMs: 60 * 60 * 1000, // 1 hour
+    maxRequests: 10, // 10 quote requests per hour per IP
   },
   
   // Contact form - strict

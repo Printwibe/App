@@ -1,53 +1,123 @@
-import { Header } from "@/components/layout/header"
-import { Footer } from "@/components/layout/footer"
-import { ProductDetails } from "@/components/products/product-details"
-import { notFound } from "next/navigation"
-import { getDatabase } from "@/lib/mongodb"
-import type { Product } from "@/lib/types"
-import type { Metadata } from "next"
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { getDatabase } from "@/lib/mongodb";
+import {
+  buildCategorySummary,
+  resolveCategoryForProduct,
+  resolveCustomizationMode,
+} from "@/lib/products";
+import { mergePublicSettings } from "@/lib/storefront";
+import { StorefrontShell } from "@/components/storefront/storefront-shell";
+import { ProductDetailClient } from "@/components/storefront/product-detail-client";
+import type { StorefrontCategory, StorefrontProduct } from "@/components/storefront/types";
+import type { Category, Product } from "@/lib/types";
+import type { StoreSettings } from "@/app/api/v1/admin/settings/route";
 
-async function getProduct(slug: string): Promise<Product | null> {
-  try {
-    const db = await getDatabase()
-    const product = await db.collection<Product>("products").findOne({
-      slug,
-      isActive: true
-    })
-    
-    if (!product) return null
-    
-    // Serialize MongoDB objects to plain JSON
-    return {
-      ...product,
-      _id: product._id?.toString(),
-      createdAt: product.createdAt ? new Date(product.createdAt) : new Date(),
-      updatedAt: product.updatedAt ? new Date(product.updatedAt) : new Date(),
-    } as any
-  } catch (error) {
-    console.error("Error fetching product:", error)
-    return null
-  }
-}
+export const dynamic = "force-dynamic";
 
 interface ProductPageProps {
-  params: Promise<{ slug: string }>
+  params: Promise<{ slug: string }>;
+}
+
+async function loadProductPageData(slug: string) {
+  const db = await getDatabase();
+  const [settingsDoc, rawCategories, product] = await Promise.all([
+    db.collection<StoreSettings>("settings").findOne({}),
+    db
+      .collection<Category>("categories")
+      .find({ isActive: true })
+      .sort({ sortOrder: 1, name: 1 })
+      .toArray(),
+    db.collection<Product>("products").findOne({ slug, isActive: true }),
+  ]);
+
+  if (!product) return null;
+
+  const categoryDoc = await resolveCategoryForProduct(db, {
+    categoryId: product.categoryId,
+    category: product.category,
+  });
+  const resolvedMode = resolveCustomizationMode(product, categoryDoc);
+  const summary = categoryDoc ? buildCategorySummary(categoryDoc) : null;
+
+  const serializedProduct: StorefrontProduct = {
+    _id: product._id?.toString(),
+    name: product.name,
+    slug: product.slug,
+    description: product.description || "",
+    category: product.category,
+    categoryId: product.categoryId?.toString(),
+    basePrice: product.basePrice,
+    compareAtPrice: product.compareAtPrice,
+    customizationPrice: product.customizationPrice ?? 0,
+    customizationModeOverride: product.customizationModeOverride ?? null,
+    resolvedCustomizationMode: resolvedMode,
+    attributes: product.attributes ?? {},
+    customFields: product.customFields ?? [],
+    images: product.images ?? [],
+    variants: (product.variants ?? []).map((v) => ({
+      attributes: v.attributes ?? {},
+      size: v.size ?? "",
+      color: v.color ?? "",
+      priceOverride: v.priceOverride,
+      stock: v.stock ?? 0,
+      sku: v.sku ?? "",
+    })),
+    allowCustomization: resolvedMode !== "none",
+    isFeatured: product.isFeatured,
+    isActive: product.isActive,
+    categorySummary: summary
+      ? {
+          _id: summary._id?.toString(),
+          name: summary.name,
+          slug: summary.slug,
+          customizationMode: summary.customizationMode,
+          customizationOptional: summary.customizationOptional,
+          defaultCustomizationPrice: summary.defaultCustomizationPrice,
+          previewTemplates: summary.previewTemplates ?? [],
+          attributes: summary.attributes ?? [],
+        }
+      : null,
+  };
+
+  const categories: StorefrontCategory[] = rawCategories.map((c) => ({
+    _id: c._id?.toHexString(),
+    name: c.name,
+    slug: c.slug,
+    description: c.description,
+    imageUrl: c.imageUrl,
+    customizationMode: c.customizationMode,
+    customizationOptional: c.customizationOptional,
+    defaultCustomizationPrice: c.defaultCustomizationPrice,
+    previewTemplates: c.previewTemplates ?? [],
+    attributes: c.attributes ?? [],
+    sortOrder: c.sortOrder,
+    isFeatured: c.isFeatured,
+    isActive: c.isActive,
+  }));
+
+  return {
+    settings: mergePublicSettings(settingsDoc),
+    categories,
+    product: serializedProduct,
+  };
 }
 
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
-  const { slug } = await params
-  const product = await getProduct(slug)
+  const { slug } = await params;
+  const db = await getDatabase();
+  const product = await db.collection<Product>("products").findOne({ slug, isActive: true });
 
   if (!product) {
-    return {
-      title: "Product Not Found | PrintWibe",
-    }
+    return { title: "Product Not Found | PrintWibe" };
   }
 
-  const image = product.images?.[0] || "/placeholder.png"
-
+  const image = product.images?.[0] || "/placeholder.png";
   return {
-    title: `${product.name} - Custom Printed | PrintWibe`,
-    description: product.description || `Order custom printed ${product.name} online. Upload your design and get premium quality prints delivered to your door.`,
+    title: `${product.name} | PrintWibe`,
+    description:
+      product.description ||
+      `Customize and order ${product.name} online with GST-inclusive INR pricing and all-India shipping.`,
     openGraph: {
       title: product.name,
       description: product.description,
@@ -55,33 +125,20 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
       url: `/products/${slug}`,
       type: "website",
     },
-    twitter: {
-      card: "summary_large_image",
-      title: product.name,
-      description: product.description,
-      images: [image],
-    },
-  }
+  };
 }
 
 export default async function ProductPage({ params }: ProductPageProps) {
-  const { slug } = await params
-  const product = await getProduct(slug)
+  const { slug } = await params;
+  const data = await loadProductPageData(slug);
 
-  if (!product) {
-    notFound()
+  if (!data) {
+    notFound();
   }
 
-  // Serialize for client component
-  const serializedProduct = JSON.parse(JSON.stringify(product))
-
   return (
-    <div className="min-h-screen flex flex-col">
-      <Header />
-      <main className="flex-1">
-        <ProductDetails product={serializedProduct} />
-      </main>
-      <Footer />
-    </div>
-  )
+    <StorefrontShell settings={data.settings} categories={data.categories}>
+      <ProductDetailClient product={data.product} />
+    </StorefrontShell>
+  );
 }

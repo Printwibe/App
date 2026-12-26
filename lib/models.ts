@@ -62,6 +62,53 @@ export const User = {
   },
 }
 
+// Category model/collection operations
+export const Category = {
+  collection: async () => {
+    const db = await getDatabase()
+    return db.collection("categories")
+  },
+
+  findOne: async (query: Record<string, unknown>) => {
+    const db = await getDatabase()
+    return db.collection("categories").findOne(query)
+  },
+
+  findById: async (id: string) => {
+    const db = await getDatabase()
+    const { ObjectId } = await import("mongodb")
+    return db.collection("categories").findOne({ _id: new ObjectId(id) })
+  },
+
+  find: async (query: Record<string, unknown> = {}) => {
+    const db = await getDatabase()
+    return db.collection("categories").find(query).sort({ sortOrder: 1, name: 1 }).toArray()
+  },
+
+  insertOne: async (data: Record<string, unknown>) => {
+    const db = await getDatabase()
+    return db.collection("categories").insertOne(data)
+  },
+
+  updateOne: async (query: Record<string, unknown>, data: Record<string, unknown>) => {
+    const db = await getDatabase()
+    return db.collection("categories").updateOne(query, { $set: data })
+  },
+
+  findByIdAndUpdate: async (id: string, data: Record<string, unknown>) => {
+    const db = await getDatabase()
+    const { ObjectId } = await import("mongodb")
+    return db
+      .collection("categories")
+      .findOneAndUpdate({ _id: new ObjectId(id) }, { $set: data }, { returnDocument: "after" })
+  },
+
+  deleteOne: async (query: Record<string, unknown>) => {
+    const db = await getDatabase()
+    return db.collection("categories").deleteOne(query)
+  },
+}
+
 // Product model/collection operations
 export const Product = {
   collection: async () => {

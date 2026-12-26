@@ -1,30 +1,20 @@
-import { NextResponse } from "next/server"
-import { getPaymentSettings } from "@/lib/models/payment-settings"
+import { NextResponse } from "next/server";
+import { getPaymentSettings } from "@/lib/models/payment-settings";
 
-// GET - Get public payment settings (for checkout page)
+// GET - Public payment settings for checkout (Razorpay & COD only)
 export async function GET() {
   try {
-    const settings = await getPaymentSettings()
-    
-    // Return only public information (no admin secrets)
-    const publicSettings = {
+    const settings = await getPaymentSettings();
+
+    return NextResponse.json({
       razorpay: { enabled: settings?.razorpay?.enabled ?? true },
       cod: { enabled: settings?.cod?.enabled ?? true },
-      manualPayments: {
-        upi: {
-          enabled: settings?.manualPayments?.upi?.enabled ?? false,
-          upiId: settings?.manualPayments?.upi?.upiId ?? ""
-        },
-        qrCode: {
-          enabled: settings?.manualPayments?.qrCode?.enabled ?? false,
-          qrCodeUrl: settings?.manualPayments?.qrCode?.qrCodeUrl ?? ""
-        }
-      }
-    }
-
-    return NextResponse.json(publicSettings)
+    });
   } catch (error) {
-    console.error("Get payment settings error:", error)
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+    console.error("Get payment settings error:", error);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
   }
 }

@@ -8,7 +8,9 @@
     "lint": "eslint .",
     "start": "next start",
     "seed:admin": "tsx scripts/seed-admin.ts",
-    "seed:products": "tsx scripts/seed-products.ts"
+    "seed:categories": "tsx scripts/seed-categories.ts",
+    "seed:products": "tsx scripts/seed-products.ts",
+    "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -77,6 +79,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "dotenv": "^17.2.3",
+    "mongodb-memory-server": "^12.1.0",
     "postcss": "^8.5",
     "tailwindcss": "^4.1.9",
     "tsx": "^4.21.0",

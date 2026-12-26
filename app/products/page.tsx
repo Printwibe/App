@@ -1,117 +1,230 @@
-import { Header } from "@/components/layout/header"
-import { Footer } from "@/components/layout/footer"
-import { ProductGrid } from "@/components/products/product-grid"
-import { ProductFilters } from "@/components/products/product-filters"
-import { ProductSearch } from "@/components/products/product-search"
-import { Suspense } from "react"
-import type { Metadata } from "next"
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { getDatabase } from "@/lib/mongodb";
+import { countProductsInCategory } from "@/lib/categories";
+import {
+  buildCategorySummary,
+  extractAttributeFilters,
+  productMatchesAttributeFilters,
+  resolveCustomizationMode,
+} from "@/lib/products";
+import { mergePublicSettings } from "@/lib/storefront";
+import { StorefrontShell } from "@/components/storefront/storefront-shell";
+import { CatalogClient } from "@/components/storefront/catalog-client";
+import type { StorefrontCategory, StorefrontProduct } from "@/components/storefront/types";
+import type { Category, Product } from "@/lib/types";
+import type { StoreSettings } from "@/app/api/v1/admin/settings/route";
+
+export const dynamic = "force-dynamic";
 
 interface ProductsPageProps {
-  searchParams: Promise<{
-    category?: string
-    customizable?: string
-    search?: string
-    page?: string
-  }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+function getParam(raw: string | string[] | undefined): string {
+  if (Array.isArray(raw)) return raw[0] ?? "";
+  return raw ?? "";
 }
 
 export async function generateMetadata({ searchParams }: ProductsPageProps): Promise<Metadata> {
-  const params = await searchParams
-  const category = params.category
-    ? params.category.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")
-    : null
-
-  const title = category
-    ? `Custom ${category}s - Design Your Own | PrintWibe`
-    : "Shop Custom Printed Products | PrintWibe"
-
-  const description = category
-    ? `Design and order custom printed ${category.toLowerCase()}s online. Upload your artwork, choose colors, and get premium quality prints delivered fast.`
-    : "Browse our full collection of custom printed products. T-shirts, mugs, bottles and more. Upload your designs and create something unique."
+  const params = await searchParams;
+  const category = getParam(params.category).trim();
+  const label = category
+    ? category
+        .split("-")
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(" ")
+    : null;
 
   return {
-    title,
-    description,
-    openGraph: {
-      title,
-      description,
-      url: category ? `/products?category=${params.category}` : "/products",
-    },
-  }
+    title: label ? `${label} | PrintWibe` : "Shop Custom Printed Products | PrintWibe",
+    description: label
+      ? `Customize and order ${label.toLowerCase()} online with GST-inclusive INR pricing and all-India shipping.`
+      : "Browse custom printed T-shirts, mugs, bottles, photoframes, and personalized gifts across India.",
+  };
 }
 
 export default async function ProductsPage({ searchParams }: ProductsPageProps) {
-  const params = await searchParams
-
-  // Format category name for display
-  const getCategoryTitle = (category?: string) => {
-    if (!category) return "All Products"
-    const formatted = category.split('-').map(word => 
-      word.charAt(0).toUpperCase() + word.slice(1)
-    ).join(' ')
-    return `${formatted}s`
+  const rawParams = await searchParams;
+  const urlParams = new URLSearchParams();
+  for (const [key, val] of Object.entries(rawParams)) {
+    if (Array.isArray(val)) {
+      for (const v of val) urlParams.append(key, v);
+    } else if (typeof val === "string") {
+      urlParams.set(key, val);
+    }
   }
 
+  const categorySlug = urlParams.get("category")?.trim() || "";
+  const search = urlParams.get("search")?.trim() || "";
+  const sort = urlParams.get("sort") || "newest";
+  const minPrice = urlParams.get("minPrice")?.trim() || "";
+  const maxPrice = urlParams.get("maxPrice")?.trim() || "";
+  const customizationMode = urlParams.get("customizationMode")?.trim() || "";
+  const page = Math.max(1, Number.parseInt(urlParams.get("page") || "1", 10) || 1);
+  const limit = 12;
+  const attrFilters = extractAttributeFilters(urlParams);
+
+  const db = await getDatabase();
+  const [settingsDoc, rawCategories] = await Promise.all([
+    db.collection<StoreSettings>("settings").findOne({}),
+    db
+      .collection<Category>("categories")
+      .find({ isActive: true })
+      .sort({ sortOrder: 1, name: 1 })
+      .toArray(),
+  ]);
+
+  const catById = new Map<string, Category>();
+  const catBySlug = new Map<string, Category>();
+  for (const c of rawCategories) {
+    if (c._id) catById.set(c._id.toHexString(), c);
+    catBySlug.set(c.slug, c);
+  }
+
+  const categories: StorefrontCategory[] = await Promise.all(
+    rawCategories.map(async (c) => ({
+      _id: c._id?.toHexString(),
+      name: c.name,
+      slug: c.slug,
+      description: c.description,
+      imageUrl: c.imageUrl,
+      customizationMode: c.customizationMode,
+      customizationOptional: c.customizationOptional,
+      defaultCustomizationPrice: c.defaultCustomizationPrice,
+      attributes: c.attributes ?? [],
+      sortOrder: c.sortOrder,
+      isFeatured: c.isFeatured,
+      isActive: c.isActive,
+      productCount: c._id ? await countProductsInCategory(db, c._id, c.slug, true) : 0,
+    }))
+  );
+
+  const query: Record<string, unknown> = { isActive: true };
+  if (categorySlug) {
+    const matchedCat = catBySlug.get(categorySlug);
+    if (matchedCat?._id) {
+      query.$or = [{ category: categorySlug }, { categoryId: matchedCat._id }];
+    } else {
+      query.category = categorySlug;
+    }
+  }
+
+  const minVal = minPrice ? Number.parseFloat(minPrice) : Number.NaN;
+  const maxVal = maxPrice ? Number.parseFloat(maxPrice) : Number.NaN;
+  if (Number.isFinite(minVal) || Number.isFinite(maxVal)) {
+    const priceQ: Record<string, number> = {};
+    if (Number.isFinite(minVal)) priceQ.$gte = minVal;
+    if (Number.isFinite(maxVal)) priceQ.$lte = maxVal;
+    query.basePrice = priceQ;
+  }
+
+  if (search) {
+    const searchClauses = [
+      { name: { $regex: search, $options: "i" } },
+      { description: { $regex: search, $options: "i" } },
+      { category: { $regex: search, $options: "i" } },
+      { "variants.sku": { $regex: search, $options: "i" } },
+    ];
+    if (query.$or) {
+      query.$and = [{ $or: query.$or }, { $or: searchClauses }];
+      delete query.$or;
+    } else {
+      query.$or = searchClauses;
+    }
+  }
+
+  let sortSpec: Record<string, 1 | -1> = { createdAt: -1 };
+  if (sort === "price_asc") sortSpec = { basePrice: 1, createdAt: -1 };
+  else if (sort === "price_desc") sortSpec = { basePrice: -1, createdAt: -1 };
+  else if (sort === "name_asc") sortSpec = { name: 1 };
+
+  const candidates = await db.collection<Product>("products").find(query).sort(sortSpec).toArray();
+
+  const filtered = candidates
+    .map((p) => {
+      const cat =
+        (p.categoryId ? catById.get(p.categoryId.toHexString()) : undefined) ??
+        catBySlug.get(p.category);
+      const resolvedCustomizationMode = resolveCustomizationMode(p, cat);
+      return { p, cat, resolvedCustomizationMode };
+    })
+    .filter(({ p, resolvedCustomizationMode }) => {
+      if (customizationMode && resolvedCustomizationMode !== customizationMode) return false;
+      if (!productMatchesAttributeFilters(p, attrFilters)) return false;
+      return true;
+    });
+
+  const total = filtered.length;
+  const skip = (page - 1) * limit;
+  const initialProducts: StorefrontProduct[] = filtered
+    .slice(skip, skip + limit)
+    .map(({ p, cat, resolvedCustomizationMode }) => {
+      const summary = cat ? buildCategorySummary(cat) : null;
+      return {
+        _id: p._id?.toHexString(),
+        name: p.name,
+        slug: p.slug,
+        description: p.description,
+        category: p.category,
+        categoryId: p.categoryId?.toHexString(),
+        basePrice: p.basePrice,
+        compareAtPrice: p.compareAtPrice,
+        customizationPrice: p.customizationPrice,
+        customizationModeOverride: p.customizationModeOverride ?? null,
+        resolvedCustomizationMode,
+        attributes: p.attributes ?? {},
+        customFields: p.customFields ?? [],
+        images: p.images ?? [],
+        variants: (p.variants ?? []).map((v) => ({
+          attributes: v.attributes ?? {},
+          size: v.size,
+          color: v.color,
+          priceOverride: v.priceOverride,
+          stock: v.stock,
+          sku: v.sku,
+        })),
+        allowCustomization: p.allowCustomization,
+        isFeatured: p.isFeatured,
+        isActive: p.isActive,
+        categorySummary: summary
+          ? {
+              _id: summary._id?.toHexString(),
+              name: summary.name,
+              slug: summary.slug,
+              customizationMode: summary.customizationMode,
+              attributes: summary.attributes,
+            }
+          : null,
+      };
+    });
+
+  const settings = mergePublicSettings(settingsDoc);
+
   return (
-    <div className="min-h-screen flex flex-col">
-      <Header />
-      <main className="flex-1">
-        <div className="container mx-auto px-4 py-12">
-          <div className="mb-8">
-            <h1 className="font-serif text-3xl md:text-4xl font-medium mb-2">
-              {getCategoryTitle(params.category)}
-            </h1>
-            <p className="text-muted-foreground">
-              {params.customizable === "true"
-                ? "Products you can customize with your own designs"
-                : params.search
-                ? `Search results for "${params.search}"`
-                : "Browse our collection of customizable products"}
-            </p>
-          </div>
-
-          <div className="mb-8">
-            <Suspense fallback={<div className="h-10 bg-muted rounded animate-pulse" />}>
-              <ProductSearch />
-            </Suspense>
-          </div>
-
-          <div className="flex flex-col lg:flex-row gap-8">
-            <aside className="w-full lg:w-64 shrink-0">
-              <ProductFilters currentCategory={params.category} currentCustomizable={params.customizable} />
-            </aside>
-
-            <div className="flex-1">
-              <Suspense key={`${params.category}-${params.customizable}-${params.search}-${params.page}`} fallback={<ProductGridSkeleton />}>
-                <ProductGrid
-                  category={params.category}
-                  customizable={params.customizable}
-                  search={params.search}
-                  page={params.page}
-                />
-              </Suspense>
-            </div>
-          </div>
-        </div>
-      </main>
-      <Footer />
-    </div>
-  )
-}
-
-function ProductGridSkeleton() {
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="space-y-4">
-          <div className="aspect-[4/5] bg-muted rounded-lg animate-pulse" />
-          <div className="space-y-2">
-            <div className="h-4 bg-muted rounded w-1/4 animate-pulse" />
-            <div className="h-5 bg-muted rounded w-3/4 animate-pulse" />
-            <div className="h-5 bg-muted rounded w-1/3 animate-pulse" />
-          </div>
-        </div>
-      ))}
-    </div>
-  )
+    <StorefrontShell settings={settings} categories={categories}>
+      <Suspense fallback={<div className="mx-auto max-w-7xl px-4 py-12 text-sm text-[#475569]">Loading catalog…</div>}>
+        <CatalogClient
+          categories={categories}
+          initialProducts={initialProducts}
+          initialPagination={{
+            page,
+            limit,
+            total,
+            pages: Math.ceil(total / limit),
+          }}
+          initialFilters={{
+            category: categorySlug,
+            search,
+            sort,
+            minPrice,
+            maxPrice,
+            customizationMode,
+            page,
+            attrs: attrFilters,
+          }}
+        />
+      </Suspense>
+    </StorefrontShell>
+  );
 }

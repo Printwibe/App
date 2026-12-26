@@ -42,10 +42,57 @@ export interface Admin {
   updatedAt: Date;
 }
 
+// Customization & Category Types
+export type CustomizationMode = "none" | "upload_notes" | "live_preview";
+
+export type CategoryAttributeType = "text" | "number" | "select" | "color";
+
+export interface CategoryAttributeDef {
+  key: string; // auto-slugified from label, immutable-ish once used
+  label: string;
+  type: CategoryAttributeType;
+  options?: string[]; // for "select" / "color" (label or "Name:#hex")
+  role: "spec" | "variant";
+  filterable: boolean;
+  required: boolean;
+  unit?: string; // e.g. "GSM", "ml", "oz", "inch"
+}
+
+export interface PreviewTemplate {
+  id: string; // e.g. "front", "back"
+  label: string;
+  mockupUrl: string;
+  printArea: { x: number; y: number; width: number; height: number }; // percentages 0-100
+}
+
+export interface Category {
+  _id?: ObjectId;
+  name: string;
+  slug: string;
+  description?: string;
+  imageUrl?: string;
+  customizationMode: CustomizationMode;
+  customizationOptional: boolean;
+  defaultCustomizationPrice: number;
+  previewTemplates?: PreviewTemplate[];
+  attributes: CategoryAttributeDef[];
+  sortOrder: number;
+  isFeatured: boolean;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CategoryWithCount extends Category {
+  productCount: number;
+}
+
 // Product Types
 export interface ProductVariant {
+  attributes?: Record<string, string>;
   size: string;
   color: string;
+  priceOverride?: number;
   stock: number;
   sku: string;
 }
@@ -55,12 +102,18 @@ export interface Product {
   name: string;
   slug: string;
   description: string;
-  category: "t-shirt" | "shirt" | "mug" | "bottle";
+  categoryId?: ObjectId;
+  category: string;
   basePrice: number;
+  compareAtPrice?: number;
   customizationPrice: number;
+  customizationModeOverride?: CustomizationMode | null;
+  attributes?: Record<string, string | number>;
+  customFields?: Array<{ label: string; value: string }>;
   images: string[];
   variants: ProductVariant[];
   allowCustomization: boolean;
+  isFeatured?: boolean;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -101,6 +154,14 @@ export interface CustomDesign {
 }
 
 // Cart Types
+export interface CartUploadAsset {
+  url: string;
+  filename: string;
+  contentType?: string;
+  size?: number;
+  designId?: string;
+}
+
 export interface CartItem {
   productId: ObjectId;
   name: string;
@@ -109,9 +170,12 @@ export interface CartItem {
   variant: {
     size: string;
     color: string;
+    sku?: string;
+    attributes?: Record<string, string>;
   };
   quantity: number;
   isCustomized: boolean;
+  buyPlain?: boolean;
   customDesigns?: {
     frontDesignId?: string;
     backDesignId?: string;
@@ -177,15 +241,24 @@ export interface CartItem {
   };
   // New customization data from workspace
   customizationData?: {
+    mode?: CustomizationMode;
+    buyPlain?: boolean;
+    placement?: string;
+    uploads?: CartUploadAsset[];
     viewDesigns?: Record<
-      number,
+      string,
       {
-        designId: string;
+        designId?: string;
+        viewId?: string;
+        url?: string;
+        filename?: string;
+        contentType?: string;
         customPosition: {
           x: number;
           y: number;
-          width: number;
-          height: number;
+          width?: number;
+          height?: number;
+          scale?: number;
           rotation: number;
         };
       }
@@ -194,6 +267,8 @@ export interface CartItem {
       id: string;
       name: string;
       url: string;
+      contentType?: string;
+      size?: number;
     }>;
     notes?: string;
   };
@@ -217,6 +292,8 @@ export interface OrderItem {
   variant: {
     size: string;
     color: string;
+    sku?: string;
+    attributes?: Record<string, string>;
   };
   quantity: number;
   isCustomized: boolean;
@@ -284,6 +361,7 @@ export interface Order {
     | "cancelled";
   subtotal: number;
   shipping: number;
+  tax?: number;
   discount: number;
   promoCode?: string;
   total: number;
@@ -310,13 +388,51 @@ export interface PromoCode {
 }
 
 // Legal Page Types
+export type LegalPageType = "terms" | "privacy" | "shipping" | "returns";
+
 export interface LegalPage {
   _id?: ObjectId;
-  type: "terms" | "privacy";
+  type: LegalPageType;
   title: string;
   content: string;
   version: number;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
+}
+
+// Bulk Quote / Inquiry Types
+export type InquiryStatus = "new" | "contacted" | "quoted" | "closed";
+
+export interface BulkInquiry {
+  _id?: ObjectId;
+  name: string;
+  phone: string;
+  email?: string;
+  companyName?: string;
+  productId?: ObjectId;
+  productName?: string;
+  categoryName?: string;
+  quantity: number;
+  neededBy?: string;
+  designFileUrl?: string;
+  designFileName?: string;
+  notes?: string;
+  status: InquiryStatus;
+  ownerNotes?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ContactInquiry {
+  _id?: ObjectId;
+  name: string;
+  email: string;
+  phone?: string | null;
+  subject: string;
+  message: string;
+  status: InquiryStatus | "read" | "replied";
+  ownerNotes?: string;
+  createdAt: Date;
+  updatedAt?: Date;
 }

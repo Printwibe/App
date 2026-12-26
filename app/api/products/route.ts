@@ -1,60 +1,133 @@
-import { type NextRequest, NextResponse } from "next/server"
-import { getDatabase } from "@/lib/mongodb"
-import type { Product } from "@/lib/types"
+import { type NextRequest, NextResponse } from "next/server";
+import { getDatabase } from "@/lib/mongodb";
+import {
+  buildCategorySummary,
+  extractAttributeFilters,
+  productMatchesAttributeFilters,
+  resolveCustomizationMode,
+} from "@/lib/products";
+import type { Category, Product } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url)
-    const category = searchParams.get("category")
-    const customizable = searchParams.get("customizable")
-    const search = searchParams.get("search")
-    const limit = Number.parseInt(searchParams.get("limit") || "20")
-    const page = Number.parseInt(searchParams.get("page") || "1")
+    const { searchParams } = new URL(request.url);
+    const categorySlug = searchParams.get("category")?.trim();
+    const customizable = searchParams.get("customizable");
+    const customizationModeParam = searchParams.get("customizationMode")?.trim();
+    const featured = searchParams.get("featured");
+    const search = searchParams.get("search")?.trim();
+    const minPriceParam = searchParams.get("minPrice");
+    const maxPriceParam = searchParams.get("maxPrice");
+    const sort = searchParams.get("sort") || "newest";
+    const limit = Math.max(1, Number.parseInt(searchParams.get("limit") || "20", 10) || 20);
+    const page = Math.max(1, Number.parseInt(searchParams.get("page") || "1", 10) || 1);
+    const attrFilters = extractAttributeFilters(searchParams);
 
-    const db = await getDatabase()
-    const productsCollection = db.collection<Product>("products")
+    const db = await getDatabase();
+    const productsCollection = db.collection<Product>("products");
+    const categories = await db.collection<Category>("categories").find({}).toArray();
 
-    // Build query
-    const query: Record<string, unknown> = { isActive: true }
+    const catById = new Map<string, Category>();
+    const catBySlug = new Map<string, Category>();
+    for (const c of categories) {
+      if (c._id) catById.set(c._id.toHexString(), c);
+      catBySlug.set(c.slug, c);
+    }
 
-    if (category) {
-      query.category = category
+    const query: Record<string, unknown> = { isActive: true };
+
+    if (categorySlug) {
+      const matchedCat = catBySlug.get(categorySlug);
+      if (matchedCat?._id) {
+        query.$or = [{ category: categorySlug }, { categoryId: matchedCat._id }];
+      } else {
+        query.category = categorySlug;
+      }
+    }
+
+    if (featured === "true") {
+      query.isFeatured = true;
     }
 
     if (customizable === "true") {
-      query.allowCustomization = true
+      query.allowCustomization = true;
+    }
+
+    const minPrice = minPriceParam !== null ? Number.parseFloat(minPriceParam) : Number.NaN;
+    const maxPrice = maxPriceParam !== null ? Number.parseFloat(maxPriceParam) : Number.NaN;
+    if (Number.isFinite(minPrice) || Number.isFinite(maxPrice)) {
+      const priceQuery: Record<string, number> = {};
+      if (Number.isFinite(minPrice)) priceQuery.$gte = minPrice;
+      if (Number.isFinite(maxPrice)) priceQuery.$lte = maxPrice;
+      query.basePrice = priceQuery;
     }
 
     if (search) {
-      query.$or = [{ name: { $regex: search, $options: "i" } }, { description: { $regex: search, $options: "i" } }]
+      const searchClauses = [
+        { name: { $regex: search, $options: "i" } },
+        { description: { $regex: search, $options: "i" } },
+        { category: { $regex: search, $options: "i" } },
+        { "variants.sku": { $regex: search, $options: "i" } },
+      ];
+      if (query.$or) {
+        query.$and = [{ $or: query.$or }, { $or: searchClauses }];
+        delete query.$or;
+      } else {
+        query.$or = searchClauses;
+      }
     }
 
-    const skip = (page - 1) * limit
+    let sortSpec: Record<string, 1 | -1> = { createdAt: -1 };
+    if (sort === "price_asc") sortSpec = { basePrice: 1, createdAt: -1 };
+    else if (sort === "price_desc") sortSpec = { basePrice: -1, createdAt: -1 };
+    else if (sort === "name_asc") sortSpec = { name: 1 };
 
-    const [products, total] = await Promise.all([
-      productsCollection.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
-      productsCollection.countDocuments(query),
-    ])
+    const candidates = await productsCollection.find(query).sort(sortSpec).toArray();
+
+    const filtered = candidates
+      .map((product) => {
+        const cat =
+          (product.categoryId ? catById.get(product.categoryId.toHexString()) : undefined) ??
+          catBySlug.get(product.category);
+        const resolvedCustomizationMode = resolveCustomizationMode(product, cat);
+        return { product, cat, resolvedCustomizationMode };
+      })
+      .filter(({ product, resolvedCustomizationMode }) => {
+        if (customizationModeParam && resolvedCustomizationMode !== customizationModeParam) {
+          return false;
+        }
+        if (!productMatchesAttributeFilters(product, attrFilters)) {
+          return false;
+        }
+        return true;
+      });
+
+    const total = filtered.length;
+    const skip = (page - 1) * limit;
+    const paged = filtered.slice(skip, skip + limit).map(({ product, cat, resolvedCustomizationMode }) => ({
+      ...product,
+      resolvedCustomizationMode,
+      categorySummary: cat ? buildCategorySummary(cat) : null,
+    }));
 
     const response = NextResponse.json({
-      products,
+      products: paged,
       pagination: {
         page,
         limit,
         total,
         pages: Math.ceil(total / limit),
       },
-    })
+    });
 
-    // Add cache control headers for better performance
     response.headers.set(
-      'Cache-Control',
-      'public, s-maxage=60, stale-while-revalidate=300'
-    )
+      "Cache-Control",
+      "public, s-maxage=60, stale-while-revalidate=300"
+    );
 
-    return response
+    return response;
   } catch (error) {
-    console.error("Products fetch error:", error)
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+    console.error("Products fetch error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

@@ -15,21 +15,21 @@ export default function AdminLayout({
   const isLoginPage = pathname === "/v1/admin/login";
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Login page gets clean layout without sidebar/header
   if (isLoginPage) {
     return <>{children}</>;
   }
 
-  // All other admin pages get full dashboard layout
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-[#f1f5f9] text-[#0f172a] print:bg-white">
       <AdminSidebar
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
-      <div className="lg:pl-64">
-        <AdminHeader onMenuClick={() => setSidebarOpen(!sidebarOpen)} />
-        <main className="p-6">{children}</main>
+      <div className="lg:pl-64 print:pl-0 flex flex-col min-h-screen">
+        <AdminHeader onMenuClick={() => setSidebarOpen((prev) => !prev)} />
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto print:p-0 print:max-w-none">
+          {children}
+        </main>
       </div>
     </div>
   );

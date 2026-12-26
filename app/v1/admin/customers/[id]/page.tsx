@@ -1,11 +1,10 @@
-"use client"
+"use client";
 
-import { useState, useEffect } from "react"
-import { useParams, useRouter } from "next/navigation"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import { Separator } from "@/components/ui/separator"
+import { useState, useEffect } from "react";
+import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import {
   ArrowLeft,
   Mail,
@@ -16,434 +15,349 @@ import {
   Loader2,
   MapPin,
   User,
-} from "lucide-react"
-import { formatDate, formatPrice } from "@/lib/utils"
+} from "lucide-react";
+import { formatDate } from "@/lib/utils";
+import { formatInr } from "@/lib/storefront";
 
 interface CustomerDetails {
-  _id: string
-  name: string
-  email: string
-  phone?: string
-  status?: "active" | "inactive"
-  role: string
-  createdAt: string
+  _id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  status?: "active" | "inactive";
+  role: string;
+  createdAt: string;
   addresses?: Array<{
-    street: string
-    city: string
-    state: string
-    zipCode: string
-    country: string
-    isDefault?: boolean
-  }>
+    house?: string;
+    street: string;
+    city: string;
+    state: string;
+    postalCode?: string;
+    zipCode?: string;
+    country: string;
+    isDefault?: boolean;
+  }>;
 }
 
 interface Order {
-  _id: string
-  orderId: string
-  userId: string
+  _id: string;
+  orderId: string;
   items: Array<{
-    productId: string
-    name: string
-    unitPrice: number
-    itemTotal: number
-    quantity: number
-    variant?: {
-      size?: string
-      color?: string
-    }
-    isCustomized?: boolean
-  }>
-  subtotal: number
-  discount: number
-  shipping: number
-  total: number
-  orderStatus: string
-  paymentStatus: string
-  paymentMethod?: string
-  promoCode?: string
-  shippingAddress: {
-    street: string
-    city: string
-    state: string
-    zipCode: string
-    country: string
-  }
-  createdAt: string
-  updatedAt: string
+    name: string;
+    quantity: number;
+    itemTotal: number;
+  }>;
+  total: number;
+  orderStatus: string;
+  paymentStatus: string;
+  createdAt: string;
 }
 
-interface OrderStats {
-  totalOrders: number
-  totalSpent: number
-  averageOrderValue: number
-}
+const orderStatusBadge = (status: string) => {
+  const map: Record<string, string> = {
+    pending: "bg-amber-50 text-amber-800 border-amber-200",
+    confirmed: "bg-[#e0f2fe] text-[#0369a1] border-[#bae6fd]",
+    processing: "bg-indigo-50 text-indigo-800 border-indigo-200",
+    shipped: "bg-purple-50 text-purple-800 border-purple-200",
+    delivered: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    cancelled: "bg-rose-50 text-rose-800 border-rose-200",
+  };
+  return map[status?.toLowerCase()] || "bg-[#f1f5f9] text-[#475569] border-[#cbd5e1]";
+};
+
+const paymentStatusBadge = (status: string) => {
+  const map: Record<string, string> = {
+    paid: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    pending: "bg-amber-50 text-amber-800 border-amber-200",
+    failed: "bg-rose-50 text-rose-800 border-rose-200",
+  };
+  return map[status?.toLowerCase()] || "bg-[#f1f5f9] text-[#475569] border-[#cbd5e1]";
+};
 
 export default function CustomerDetailPage() {
-  const params = useParams()
-  const router = useRouter()
-  const customerId = params.id as string
+  const params = useParams();
+  const router = useRouter();
+  const customerId = params.id as string;
 
-  const [customer, setCustomer] = useState<CustomerDetails | null>(null)
-  const [orders, setOrders] = useState<Order[]>([])
-  const [stats, setStats] = useState<OrderStats>({
-    totalOrders: 0,
-    totalSpent: 0,
-    averageOrderValue: 0,
-  })
-  const [isLoading, setIsLoading] = useState(true)
-  const [ordersLoading, setOrdersLoading] = useState(true)
+  const [customer, setCustomer] = useState<CustomerDetails | null>(null);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [ordersLoading, setOrdersLoading] = useState(true);
 
   useEffect(() => {
-    if (customerId) {
-      fetchCustomerDetails()
-      fetchCustomerOrders()
-    }
-  }, [customerId])
-
-  const fetchCustomerDetails = async () => {
-    try {
-      const response = await fetch(`/api/v1/admin/users/${customerId}`)
-      if (!response.ok) throw new Error("Failed to fetch customer details")
-      const data = await response.json()
-      setCustomer(data.user)
-    } catch (error) {
-      console.error("Error fetching customer details:", error)
-      alert("Failed to load customer details")
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const fetchCustomerOrders = async () => {
-    try {
-      const response = await fetch(`/api/v1/admin/orders?userId=${customerId}`)
-      if (!response.ok) throw new Error("Failed to fetch orders")
-      const data = await response.json()
-      
-      // Calculate stats
-      const customerOrders = data.orders || []
-      const totalSpent = customerOrders.reduce((sum: number, order: Order) => sum + order.total, 0)
-      const totalOrders = customerOrders.length
-      const averageOrderValue = totalOrders > 0 ? totalSpent / totalOrders : 0
-
-      setOrders(customerOrders)
-      setStats({
-        totalOrders,
-        totalSpent,
-        averageOrderValue,
-      })
-    } catch (error) {
-      console.error("Error fetching customer orders:", error)
-    } finally {
-      setOrdersLoading(false)
-    }
-  }
-
-  const getStatusColor = (status: string) => {
-    if (!status) return "bg-gray-100 text-gray-800"
-    const colors: Record<string, string> = {
-      pending: "bg-yellow-100 text-yellow-800",
-      confirmed: "bg-cyan-100 text-cyan-800",
-      processing: "bg-blue-100 text-blue-800",
-      shipped: "bg-purple-100 text-purple-800",
-      delivered: "bg-green-100 text-green-800",
-      cancelled: "bg-red-100 text-red-800",
-    }
-    return colors[status.toLowerCase()] || "bg-gray-100 text-gray-800"
-  }
-
-  const getPaymentStatusColor = (status: string) => {
-    if (!status) return "bg-gray-100 text-gray-800"
-    const colors: Record<string, string> = {
-      paid: "bg-green-100 text-green-800",
-      pending: "bg-yellow-100 text-yellow-800",
-      failed: "bg-red-100 text-red-800",
-    }
-    return colors[status.toLowerCase()] || "bg-gray-100 text-gray-800"
-  }
+    if (!customerId) return;
+    const loadCustomer = async () => {
+      try {
+        const res = await fetch(`/api/v1/admin/users/${customerId}`);
+        if (res.ok) {
+          const data = await res.json();
+          setCustomer(data.user);
+        }
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    const loadOrders = async () => {
+      try {
+        const res = await fetch(`/api/v1/admin/orders?userId=${customerId}`);
+        if (res.ok) {
+          const data = await res.json();
+          setOrders(data.orders || []);
+        }
+      } finally {
+        setOrdersLoading(false);
+      }
+    };
+    loadCustomer();
+    loadOrders();
+  }, [customerId]);
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="h-7 w-7 animate-spin text-[#009fe3]" />
       </div>
-    )
+    );
   }
 
   if (!customer) {
     return (
-      <div className="space-y-6">
-        <Button variant="ghost" onClick={() => router.back()}>
-          <ArrowLeft className="h-4 w-4 mr-2" />
+      <div className="space-y-4">
+        <Button
+          variant="outline"
+          className="border-[#e2e8f0]"
+          onClick={() => router.back()}
+        >
+          <ArrowLeft className="h-4 w-4 mr-1.5" />
           Back
         </Button>
-        <Card>
-          <CardContent className="py-8">
-            <p className="text-center text-muted-foreground">Customer not found</p>
-          </CardContent>
-        </Card>
+        <div className="rounded-xl border border-[#e2e8f0] bg-white py-12 text-center text-sm text-[#64748b]">
+          Customer not found.
+        </div>
       </div>
-    )
+    );
   }
 
-  const isActive = customer.status === "active" || !customer.status
-  const latestOrder = orders.length > 0 ? orders[0] : null
+  const isActive = customer.status === "active" || !customer.status;
+  const totalOrders = orders.length;
+  const totalSpent = orders.reduce((sum, o) => sum + (o.total || 0), 0);
+  const avgOrder = totalOrders > 0 ? totalSpent / totalOrders : 0;
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" onClick={() => router.back()}>
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-[#e2e8f0]"
+            onClick={() => router.push("/v1/admin/customers")}
+          >
+            <ArrowLeft className="h-4 w-4 mr-1" />
+            Customers
           </Button>
           <div>
-            <h1 className="font-serif text-3xl font-medium">{customer.name}</h1>
-            <p className="text-muted-foreground mt-1">Customer Details</p>
+            <h1 className="text-2xl font-bold tracking-tight text-[#0f2744]">
+              {customer.name}
+            </h1>
+            <p className="text-xs text-[#64748b]">Customer profile & order history</p>
           </div>
         </div>
-        <Badge variant={isActive ? "default" : "secondary"}>
+        <Badge
+          variant="outline"
+          className={
+            isActive
+              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+              : "bg-[#f1f5f9] text-[#475569] border-[#cbd5e1]"
+          }
+        >
           {isActive ? "Active" : "Inactive"}
         </Badge>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Orders</CardTitle>
-            <Package className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.totalOrders}</div>
-            <p className="text-xs text-muted-foreground mt-1">All time orders</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Spent</CardTitle>
-            <CreditCard className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatPrice(stats.totalSpent)}</div>
-            <p className="text-xs text-muted-foreground mt-1">Lifetime value</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Avg Order Value</CardTitle>
-            <CreditCard className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatPrice(stats.averageOrderValue)}</div>
-            <p className="text-xs text-muted-foreground mt-1">Per order average</p>
-          </CardContent>
-        </Card>
+      {/* KPI Summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {[
+          { label: "Total Orders", value: String(totalOrders), icon: Package },
+          { label: "Total Spent", value: formatInr(totalSpent), icon: CreditCard },
+          { label: "Avg Order Value", value: formatInr(avgOrder), icon: CreditCard },
+        ].map((stat) => (
+          <div
+            key={stat.label}
+            className="rounded-xl border border-[#e2e8f0] bg-white p-5 flex items-start justify-between"
+          >
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#475569]">
+                {stat.label}
+              </p>
+              <p className="mt-2 text-2xl font-bold text-[#0f2744] tabular-nums">
+                {stat.value}
+              </p>
+            </div>
+            <div className="rounded-lg bg-[#f1f5f9] p-2 text-[#0f2744]">
+              <stat.icon className="h-4 w-4" />
+            </div>
+          </div>
+        ))}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Customer Information */}
-        <Card className="md:col-span-1">
-          <CardHeader>
-            <CardTitle>Customer Information</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-start gap-3">
-              <User className="h-4 w-4 text-muted-foreground mt-0.5" />
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Profile Card */}
+        <section className="rounded-xl border border-[#e2e8f0] bg-white p-5 space-y-4">
+          <h2 className="text-base font-semibold text-[#0f2744]">Details</h2>
+          <div className="space-y-3 text-sm">
+            <div className="flex items-start gap-2.5">
+              <User className="h-4 w-4 text-[#64748b] mt-0.5" />
               <div>
-                <p className="text-sm font-medium">Name</p>
-                <p className="text-sm text-muted-foreground">{customer.name}</p>
+                <p className="text-xs text-[#64748b]">Name</p>
+                <p className="font-medium text-[#0f172a]">{customer.name}</p>
               </div>
             </div>
-
-            <Separator />
-
-            <div className="flex items-start gap-3">
-              <Mail className="h-4 w-4 text-muted-foreground mt-0.5" />
+            <div className="flex items-start gap-2.5">
+              <Mail className="h-4 w-4 text-[#64748b] mt-0.5" />
               <div>
-                <p className="text-sm font-medium">Email</p>
+                <p className="text-xs text-[#64748b]">Email</p>
                 <a
                   href={`mailto:${customer.email}`}
-                  className="text-sm text-primary hover:underline"
+                  className="font-medium text-[#0369a1] hover:underline"
                 >
                   {customer.email}
                 </a>
               </div>
             </div>
-
-            <Separator />
-
-            <div className="flex items-start gap-3">
-              <Phone className="h-4 w-4 text-muted-foreground mt-0.5" />
+            <div className="flex items-start gap-2.5">
+              <Phone className="h-4 w-4 text-[#64748b] mt-0.5" />
               <div>
-                <p className="text-sm font-medium">Phone</p>
-                {customer.phone ? (
-                  <a
-                    href={`tel:${customer.phone}`}
-                    className="text-sm text-primary hover:underline"
-                  >
-                    {customer.phone}
-                  </a>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Not provided</p>
-                )}
+                <p className="text-xs text-[#64748b]">Phone</p>
+                <p className="font-medium text-[#0f172a] tabular-nums">
+                  {customer.phone || "Not provided"}
+                </p>
               </div>
             </div>
-
-            <Separator />
-
-            <div className="flex items-start gap-3">
-              <Calendar className="h-4 w-4 text-muted-foreground mt-0.5" />
+            <div className="flex items-start gap-2.5">
+              <Calendar className="h-4 w-4 text-[#64748b] mt-0.5" />
               <div>
-                <p className="text-sm font-medium">Customer Since</p>
-                <p className="text-sm text-muted-foreground">{formatDate(customer.createdAt)}</p>
+                <p className="text-xs text-[#64748b]">Customer Since</p>
+                <p className="font-medium text-[#0f172a] tabular-nums">
+                  {formatDate(customer.createdAt)}
+                </p>
               </div>
             </div>
-
             {customer.addresses && customer.addresses.length > 0 && (
-              <>
-                <Separator />
-                <div className="flex items-start gap-3">
-                  <MapPin className="h-4 w-4 text-muted-foreground mt-0.5" />
-                  <div>
-                    <p className="text-sm font-medium">Default Address</p>
-                    {customer.addresses.map((address, index) => {
-                      if (address.isDefault || index === 0) {
-                        return (
-                          <div key={index} className="text-sm text-muted-foreground mt-1">
-                            <p>{address.street}</p>
-                            <p>
-                              {address.city}, {address.state} {address.zipCode}
-                            </p>
-                            <p>{address.country}</p>
-                          </div>
-                        )
-                      }
-                      return null
-                    })}
-                  </div>
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Latest Order & Order History */}
-        <Card className="md:col-span-2">
-          <CardHeader>
-            <CardTitle>Order History</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {ordersLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              </div>
-            ) : orders.length === 0 ? (
-              <div className="text-center py-8">
-                <Package className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
-                <p className="text-muted-foreground">No orders yet</p>
-              </div>
-            ) : (
-              <div className="space-y-6">
-                {/* Latest Order Highlight */}
-                {latestOrder && (
-                  <div className="border border-primary/20 rounded-lg p-4 bg-primary/5">
-                    <div className="flex items-center justify-between mb-3">
-                      <div>
-                        <p className="text-sm font-medium text-primary">Latest Order</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          {formatDate(latestOrder.createdAt)}
+              <div className="flex items-start gap-2.5 pt-2 border-t border-[#e2e8f0]">
+                <MapPin className="h-4 w-4 text-[#64748b] mt-0.5" />
+                <div className="text-xs text-[#475569]">
+                  {(() => {
+                    const addr =
+                      customer.addresses.find((a) => a.isDefault) ||
+                      customer.addresses[0];
+                    return (
+                      <>
+                        <p className="font-medium text-[#0f172a]">
+                          Default Address
                         </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-lg font-bold">{formatPrice(latestOrder.total)}</p>
-                        <div className="flex gap-2 mt-1">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(latestOrder.orderStatus)}`}>
-                            {latestOrder.orderStatus}
-                          </span>
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${getPaymentStatusColor(latestOrder.paymentStatus)}`}>
-                            {latestOrder.paymentStatus}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <Separator className="my-3" />
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <p className="text-sm font-medium">Items ({latestOrder.items.length})</p>
-                        <button
-                          onClick={() => router.push(`/v1/admin/orders/${latestOrder.orderId}`)}
-                          className="text-sm text-primary underline hover:text-primary/80 cursor-pointer"
-                        >
-                          View Order Details
-                        </button>
-                      </div>
-                      {latestOrder.items.map((item, index) => (
-                        <div key={index} className="flex justify-between text-sm py-1">
-                          <span className="text-muted-foreground">
-                            {item.quantity}x {item.name}
-                          </span>
-                          <span className="font-medium">{formatPrice(item.itemTotal)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* All Orders Table */}
-                <div>
-                  <h3 className="text-sm font-medium mb-3">All Orders ({orders.length})</h3>
-                  <div className="border rounded-lg overflow-hidden">
-                    <table className="w-full">
-                      <thead className="bg-muted/50">
-                        <tr>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-muted-foreground">Order #</th>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-muted-foreground">Date</th>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-muted-foreground">Items</th>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-muted-foreground">Total</th>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-muted-foreground">Status</th>
-                          <th className="text-left py-2 px-3 text-xs font-medium text-muted-foreground">Payment</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {orders.map((order) => (
-                          <tr
-                            key={order._id}
-                            className="border-t hover:bg-muted/30 cursor-pointer"
-                            onClick={() => router.push(`/v1/admin/orders/${order.orderId}`)}
-                          >
-                            <td className="py-2 px-3 text-sm font-medium">{order.orderId}</td>
-                            <td className="py-2 px-3 text-sm text-muted-foreground">
-                              {formatDate(order.createdAt)}
-                            </td>
-                            <td className="py-2 px-3 text-sm text-muted-foreground">
-                              {order.items.length} item(s)
-                            </td>
-                            <td className="py-2 px-3 text-sm font-medium">{formatPrice(order.total)}</td>
-                            <td className="py-2 px-3">
-                              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(order.orderStatus)}`}>
-                                {order.orderStatus}
-                              </span>
-                            </td>
-                            <td className="py-2 px-3">
-                              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${getPaymentStatusColor(order.paymentStatus)}`}>
-                                {order.paymentStatus}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        <p className="mt-0.5">
+                          {addr.house ? `${addr.house}, ` : ""}
+                          {addr.street}
+                        </p>
+                        <p>
+                          {addr.city}, {addr.state}{" "}
+                          {addr.postalCode || addr.zipCode || ""}
+                        </p>
+                        <p>{addr.country}</p>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </section>
+
+        {/* Order History */}
+        <section className="lg:col-span-2 rounded-xl border border-[#e2e8f0] bg-white overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#e2e8f0]">
+            <h2 className="text-base font-semibold text-[#0f2744]">
+              Order History ({orders.length})
+            </h2>
+          </div>
+
+          {ordersLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-6 w-6 animate-spin text-[#009fe3]" />
+            </div>
+          ) : orders.length === 0 ? (
+            <div className="py-12 text-center">
+              <Package className="h-9 w-9 text-[#cbd5e1] mx-auto mb-2" />
+              <p className="text-sm text-[#64748b]">No orders yet</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-[#f8fafc] border-b border-[#e2e8f0]">
+                  <tr>
+                    <th className="py-2.5 px-4 text-left text-xs font-semibold text-[#475569]">
+                      Order #
+                    </th>
+                    <th className="py-2.5 px-4 text-left text-xs font-semibold text-[#475569]">
+                      Date
+                    </th>
+                    <th className="py-2.5 px-4 text-right text-xs font-semibold text-[#475569]">
+                      Total
+                    </th>
+                    <th className="py-2.5 px-4 text-left text-xs font-semibold text-[#475569]">
+                      Status
+                    </th>
+                    <th className="py-2.5 px-4 text-left text-xs font-semibold text-[#475569]">
+                      Payment
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e2e8f0]">
+                  {orders.map((order) => (
+                    <tr key={order._id} className="hover:bg-[#f8fafc]">
+                      <td className="py-3 px-4">
+                        <Link
+                          href={`/v1/admin/orders/${order.orderId}`}
+                          className="font-semibold text-[#0369a1] hover:underline tabular-nums"
+                        >
+                          {order.orderId}
+                        </Link>
+                      </td>
+                      <td className="py-3 px-4 text-[#475569] tabular-nums">
+                        {formatDate(order.createdAt)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-semibold text-[#0f2744] tabular-nums">
+                        {formatInr(order.total)}
+                      </td>
+                      <td className="py-3 px-4">
+                        <Badge
+                          variant="outline"
+                          className={`capitalize text-[11px] ${orderStatusBadge(
+                            order.orderStatus
+                          )}`}
+                        >
+                          {order.orderStatus}
+                        </Badge>
+                      </td>
+                      <td className="py-3 px-4">
+                        <Badge
+                          variant="outline"
+                          className={`capitalize text-[11px] ${paymentStatusBadge(
+                            order.paymentStatus
+                          )}`}
+                        >
+                          {order.paymentStatus}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       </div>
     </div>
-  )
+  );
 }

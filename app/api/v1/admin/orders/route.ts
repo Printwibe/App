@@ -100,12 +100,18 @@ export async function GET(request: NextRequest) {
     for (const order of orders) {
       if (order.items && Array.isArray(order.items)) {
         for (const item of order.items) {
+          if (!item.productId || !ObjectId.isValid(String(item.productId))) {
+            item.name = item.name || "Product"
+            continue
+          }
           const product = await productsCollection.findOne({
-            _id: new ObjectId(item.productId),
+            _id: new ObjectId(String(item.productId)),
           })
           if (product) {
             item.name = product.name || item.name || "Product"
             item.productImage = product.images?.[0] || null
+          } else {
+            item.name = item.name || "Product"
           }
         }
       }
