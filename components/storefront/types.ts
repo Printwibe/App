@@ -1,4 +1,4 @@
-import type { CategoryAttributeDef, CustomizationMode } from "@/lib/types";
+import type { CategoryAttributeDef, CustomizationMode, PreviewTemplate } from "@/lib/types";
 
 export interface StorefrontCategory {
   _id?: string;
@@ -9,6 +9,7 @@ export interface StorefrontCategory {
   customizationMode: CustomizationMode;
   customizationOptional?: boolean;
   defaultCustomizationPrice?: number;
+  previewTemplates?: PreviewTemplate[];
   attributes: CategoryAttributeDef[];
   sortOrder?: number;
   isFeatured?: boolean;
@@ -49,6 +50,9 @@ export interface StorefrontProduct {
     name: string;
     slug: string;
     customizationMode: CustomizationMode;
+    customizationOptional?: boolean;
+    defaultCustomizationPrice?: number;
+    previewTemplates?: PreviewTemplate[];
     attributes: CategoryAttributeDef[];
   } | null;
 }

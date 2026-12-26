@@ -154,6 +154,14 @@ export interface CustomDesign {
 }
 
 // Cart Types
+export interface CartUploadAsset {
+  url: string;
+  filename: string;
+  contentType?: string;
+  size?: number;
+  designId?: string;
+}
+
 export interface CartItem {
   productId: ObjectId;
   name: string;
@@ -162,9 +170,12 @@ export interface CartItem {
   variant: {
     size: string;
     color: string;
+    sku?: string;
+    attributes?: Record<string, string>;
   };
   quantity: number;
   isCustomized: boolean;
+  buyPlain?: boolean;
   customDesigns?: {
     frontDesignId?: string;
     backDesignId?: string;
@@ -230,15 +241,24 @@ export interface CartItem {
   };
   // New customization data from workspace
   customizationData?: {
+    mode?: CustomizationMode;
+    buyPlain?: boolean;
+    placement?: string;
+    uploads?: CartUploadAsset[];
     viewDesigns?: Record<
-      number,
+      string,
       {
-        designId: string;
+        designId?: string;
+        viewId?: string;
+        url?: string;
+        filename?: string;
+        contentType?: string;
         customPosition: {
           x: number;
           y: number;
-          width: number;
-          height: number;
+          width?: number;
+          height?: number;
+          scale?: number;
           rotation: number;
         };
       }
@@ -247,6 +267,8 @@ export interface CartItem {
       id: string;
       name: string;
       url: string;
+      contentType?: string;
+      size?: number;
     }>;
     notes?: string;
   };

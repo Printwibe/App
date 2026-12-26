@@ -1,132 +1,144 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
-import { getCurrentUser } from "@/lib/auth";
+import { verifyToken } from "@/lib/auth";
+import { validateUploadFile } from "@/lib/customization";
 import type { CustomDesign } from "@/lib/types";
 import { put } from "@vercel/blob";
 import { ObjectId } from "mongodb";
 
+type BlobPutFn = (
+  pathname: string,
+  body: File | Blob | Buffer | ReadableStream,
+  options: { access: "public"; contentType?: string }
+) => Promise<{ url: string; pathname?: string; contentType?: string }>;
+
+let uploadBlobHandler: BlobPutFn | null = null;
+
+/**
+ * Allows integration tests to inject an in-memory `@vercel/blob` mock.
+ * Pass `null` to restore the real `put` implementation.
+ */
+export function setUploadBlobHandler(handler: BlobPutFn | null) {
+  uploadBlobHandler = handler;
+}
+
+function getAuthenticatedUserId(request: NextRequest): ObjectId | null {
+  const token = request.cookies.get("auth-token")?.value;
+  if (!token) return null;
+  const decoded = verifyToken(token);
+  if (!decoded?.userId || !ObjectId.isValid(decoded.userId)) return null;
+  return new ObjectId(decoded.userId);
+}
+
 export async function POST(request: NextRequest) {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
+    const userId = getAuthenticatedUserId(request);
+    if (!userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const formData = await request.formData();
-    const file = formData.get("file") as File;
-    const productId = formData.get("productId") as string;
-    const designType = formData.get("designType") as string;
-    const orderId = formData.get("orderId") as string;
+    const file = formData.get("file");
+    const productId = (formData.get("productId") as string | null)?.trim() || "";
+    const designType = (formData.get("designType") as string | null)?.trim() || "front";
+    const orderId = (formData.get("orderId") as string | null)?.trim() || "";
+    const mode = (formData.get("mode") as string | null)?.trim() || "";
     const saveToLibrary = formData.get("saveToLibrary") === "true";
-    const customPositionStr = formData.get("customPosition") as string;
+    const customPositionStr = formData.get("customPosition") as string | null;
 
-    let customPosition: any = undefined;
+    let customPosition: CustomDesign["customPosition"] | undefined;
     if (customPositionStr) {
       try {
         customPosition = JSON.parse(customPositionStr);
-      } catch (e) {
-        // Invalid JSON, ignore
+      } catch {
+        // Ignore invalid JSON metadata
       }
     }
 
-    if (!file) {
+    if (!(file instanceof File)) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
 
-    // Validate file type
-    const allowedTypes = [
-      "image/png",
-      "image/jpeg",
-      "image/jpg",
-      "image/svg+xml",
-    ];
-    if (!allowedTypes.includes(file.type)) {
-      return NextResponse.json(
-        {
-          error: "Invalid file type. Only PNG, JPG, and SVG files are allowed.",
-        },
-        { status: 400 },
-      );
+    const validation = validateUploadFile(
+      { name: file.name, type: file.type, size: file.size },
+      { mode: mode || undefined }
+    );
+    if (!validation.ok) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
     }
 
-    // Validate file size (max 10MB)
-    const maxSize = 10 * 1024 * 1024;
-    if (file.size > maxSize) {
-      return NextResponse.json(
-        {
-          error: "File too large. Maximum size is 10MB.",
-        },
-        { status: 400 },
-      );
-    }
-
-    // Organize uploads by user, then by order/saved-designs
     const timestamp = Date.now();
-    const sanitizedFilename = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
+    const sanitizedFilename = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const safeDesignType = designType.replace(/[^a-zA-Z0-9_-]/g, "") || "front";
 
     let blobPath: string;
     if (saveToLibrary) {
-      // Save to user's design library
-      blobPath = `designs/${user._id}/library/${designType}/${timestamp}-${sanitizedFilename}`;
+      blobPath = `designs/${userId.toHexString()}/library/${safeDesignType}/${timestamp}-${sanitizedFilename}`;
     } else if (orderId) {
-      // Organize by order ID for easy retrieval
-      blobPath = `designs/${user._id}/orders/${orderId}/${designType}/${timestamp}-${sanitizedFilename}`;
+      const safeOrderId = orderId.replace(/[^a-zA-Z0-9_-]/g, "");
+      blobPath = `designs/${userId.toHexString()}/orders/${safeOrderId}/${safeDesignType}/${timestamp}-${sanitizedFilename}`;
     } else {
-      // Fallback to user folder
-      blobPath = `designs/${user._id}/${timestamp}-${sanitizedFilename}`;
+      blobPath = `designs/${userId.toHexString()}/${timestamp}-${sanitizedFilename}`;
     }
 
-    // Upload to Vercel Blob
-    const blob = await put(blobPath, file, {
+    const putFn: BlobPutFn = uploadBlobHandler ?? put;
+    const blob = await putFn(blobPath, file, {
       access: "public",
+      contentType: validation.normalizedMimeType || file.type,
     });
 
-    // Get image dimensions (for preview positioning)
-    // In production, you'd use sharp or similar to get actual dimensions
-    const dimensions = { width: 500, height: 500 };
-
-    // Save to database
     const db = await getDatabase();
     const designsCollection = db.collection<CustomDesign>("customDesigns");
 
-    const newDesign: CustomDesign = {
-      userId: user._id!,
-      productId: new ObjectId(productId),
-      fileName: file.name,
-      fileUrl: blob.url,
-      fileType: file.type,
-      fileSize: file.size,
-      dimensions,
-      printArea: {
-        x: 50,
-        y: 50,
-        width: 200,
-        height: 200,
-      },
-      customPosition: customPosition || undefined,
-      designType: designType || "front",
-      orderId: orderId || undefined,
-      savedToLibrary: saveToLibrary,
-      status: "pending",
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
+    let insertedId: string | undefined;
+    if (productId && ObjectId.isValid(productId)) {
+      const newDesign: CustomDesign = {
+        userId,
+        productId: new ObjectId(productId),
+        fileName: file.name,
+        fileUrl: blob.url,
+        fileType: validation.normalizedMimeType || file.type,
+        fileSize: file.size,
+        dimensions: { width: 500, height: 500 },
+        printArea: {
+          x: 50,
+          y: 50,
+          width: 200,
+          height: 200,
+        },
+        customPosition,
+        designType: safeDesignType,
+        orderId: orderId || undefined,
+        savedToLibrary: saveToLibrary,
+        status: "pending",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
 
-    const result = await designsCollection.insertOne(newDesign);
+      const result = await designsCollection.insertOne(newDesign);
+      insertedId = result.insertedId.toHexString();
+    }
 
+    const contentType = validation.normalizedMimeType || file.type;
     return NextResponse.json({
       message: "Design uploaded successfully",
+      url: blob.url,
+      filename: file.name,
+      contentType,
+      size: file.size,
       design: {
-        id: result.insertedId,
+        id: insertedId,
         fileUrl: blob.url,
         fileName: file.name,
+        contentType,
+        size: file.size,
       },
     });
   } catch (error) {
     console.error("Upload error:", error);
     return NextResponse.json(
       { error: "Internal server error" },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }
