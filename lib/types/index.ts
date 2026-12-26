@@ -388,9 +388,11 @@ export interface PromoCode {
 }
 
 // Legal Page Types
+export type LegalPageType = "terms" | "privacy" | "shipping" | "returns";
+
 export interface LegalPage {
   _id?: ObjectId;
-  type: "terms" | "privacy";
+  type: LegalPageType;
   title: string;
   content: string;
   version: number;

@@ -1,42 +1,49 @@
-import { type NextRequest, NextResponse } from "next/server"
-import { getDatabase } from "@/lib/mongodb"
-import { getCurrentAdmin } from "@/lib/auth"
-import type { PromoCode } from "@/lib/types"
+import { type NextRequest, NextResponse } from "next/server";
+import { getDatabase } from "@/lib/mongodb";
+import { verifyAdminToken } from "@/lib/auth";
+import type { PromoCode } from "@/lib/types";
 
-export async function GET() {
+function getAuthenticatedAdmin(request: NextRequest) {
+  const token = request.cookies.get("admin-token")?.value;
+  if (!token) return null;
+  return verifyAdminToken(token);
+}
+
+export async function GET(request: NextRequest) {
   try {
-    const admin = await getCurrentAdmin()
-    if (!admin) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    if (!getAuthenticatedAdmin(request)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const db = await getDatabase()
+    const db = await getDatabase();
     const promoCodes = await db
       .collection<PromoCode>("promoCodes")
       .find({})
       .sort({ createdAt: -1 })
-      .toArray()
+      .toArray();
 
     return NextResponse.json(
       promoCodes.map((code) => ({
         ...code,
         _id: code._id?.toString(),
       }))
-    )
+    );
   } catch (error) {
-    console.error("Promo codes fetch error:", error)
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+    console.error("Promo codes fetch error:", error);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const admin = await getCurrentAdmin()
-    if (!admin) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    if (!getAuthenticatedAdmin(request)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json()
+    const body = await request.json();
     const {
       code,
       description,
@@ -48,39 +55,55 @@ export async function POST(request: NextRequest) {
       validUntil,
       usageLimit,
       isActive,
-    } = body
+    } = body;
 
-    // Validate code is unique
-    const db = await getDatabase()
-    const existingCode = await db.collection<PromoCode>("promoCodes").findOne({ code: code.toUpperCase() })
+    if (!code || typeof code !== "string" || !code.trim()) {
+      return NextResponse.json({ error: "Code is required" }, { status: 400 });
+    }
+
+    const normalizedCode = code.trim().toUpperCase();
+
+    const db = await getDatabase();
+    const existingCode = await db
+      .collection<PromoCode>("promoCodes")
+      .findOne({ code: normalizedCode });
     if (existingCode) {
-      return NextResponse.json({ error: "Promo code already exists" }, { status: 400 })
+      return NextResponse.json(
+        { error: "Promo code already exists" },
+        { status: 400 }
+      );
     }
 
     const newPromoCode: PromoCode = {
-      code: code.toUpperCase(),
+      code: normalizedCode,
       description: description || "",
       discountType,
       discountValue: Number(discountValue),
-      minOrderValue: Number(minOrderValue),
-      maxDiscount: discountType === "percentage" ? Number(maxDiscount) || undefined : undefined,
+      minOrderValue: Number(minOrderValue) || 0,
+      maxDiscount:
+        discountType === "percentage" ? Number(maxDiscount) || undefined : undefined,
       validFrom: new Date(validFrom),
       validUntil: new Date(validUntil),
-      usageLimit: Number(usageLimit),
+      usageLimit: Number(usageLimit) || 1,
       usedCount: 0,
       isActive: isActive !== false,
       createdAt: new Date(),
       updatedAt: new Date(),
-    }
+    };
 
-    const result = await db.collection<PromoCode>("promoCodes").insertOne(newPromoCode)
+    const result = await db
+      .collection<PromoCode>("promoCodes")
+      .insertOne(newPromoCode);
 
     return NextResponse.json({
       message: "Promo code created successfully",
       id: result.insertedId,
-    })
+    });
   } catch (error) {
-    console.error("Promo code creation error:", error)
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+    console.error("Promo code creation error:", error);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
   }
 }
