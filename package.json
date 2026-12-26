@@ -8,6 +8,7 @@
     "lint": "eslint .",
     "start": "next start",
     "seed:admin": "tsx scripts/seed-admin.ts",
+    "seed:categories": "tsx scripts/seed-categories.ts",
     "seed:products": "tsx scripts/seed-products.ts",
     "test": "tsx --test tests/*.test.ts"
   },
