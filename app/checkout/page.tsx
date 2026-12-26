@@ -1,18 +1,28 @@
-import { Header } from "@/components/layout/header"
-import { Footer } from "@/components/layout/footer"
-import { CheckoutForm } from "@/components/checkout/checkout-form"
+import type { Metadata } from "next";
+import { StorefrontShell } from "@/components/storefront/storefront-shell";
+import { CheckoutClient } from "@/components/storefront/checkout-client";
+
+export const metadata: Metadata = {
+  title: "Checkout | PrintWibe",
+  description: "Complete your PrintWibe order securely with Razorpay or Cash on Delivery.",
+};
 
 export default function CheckoutPage() {
   return (
-    <div className="min-h-screen flex flex-col">
-      <Header />
-      <main className="flex-1 bg-secondary/30">
-        <div className="container mx-auto px-4 py-12">
-          <h1 className="font-serif text-3xl md:text-4xl font-medium mb-8">Checkout</h1>
-          <CheckoutForm />
+    <StorefrontShell>
+      <div className="bg-[#f1f5f9]">
+        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+          <div className="mb-8">
+            <h1 className="text-2xl font-bold tracking-tight text-[#0f2744] sm:text-3xl">
+              Checkout
+            </h1>
+            <p className="mt-1 text-sm text-[#475569]">
+              All-India delivery · GST-inclusive INR pricing · Razorpay &amp; Cash on Delivery.
+            </p>
+          </div>
+          <CheckoutClient />
         </div>
-      </main>
-      <Footer />
-    </div>
-  )
+      </div>
+    </StorefrontShell>
+  );
 }

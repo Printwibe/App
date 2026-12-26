@@ -1,30 +1,49 @@
-import { Header } from "@/components/layout/header"
-import { Footer } from "@/components/layout/footer"
-import { RegisterForm } from "@/components/auth/register-form"
-import Link from "next/link"
+import type { Metadata } from "next";
+import Link from "next/link";
+import Image from "next/image";
+import { StorefrontShell } from "@/components/storefront/storefront-shell";
+import { RegisterForm } from "@/components/auth/register-form";
+
+export const metadata: Metadata = {
+  title: "Create Account | PrintWibe",
+  description: "Create your PrintWibe account for faster checkout and order tracking across India.",
+};
 
 export default function RegisterPage() {
   return (
-    <div className="min-h-screen flex flex-col">
-      <Header />
-      <main className="flex-1 flex items-center justify-center py-12 px-4">
-        <div className="w-full max-w-md space-y-8">
-          <div className="text-center">
-            <h1 className="font-serif text-3xl font-medium">Create an account</h1>
-            <p className="text-muted-foreground mt-2">Join PrintWibe and start creating custom products</p>
+    <StorefrontShell>
+      <div className="flex min-h-[calc(100vh-12rem)] items-center justify-center bg-[#f1f5f9] px-4 py-12">
+        <div className="w-full max-w-md rounded-2xl border border-[#e2e8f0] bg-white p-6 shadow-sm sm:p-8">
+          <div className="mb-6 flex flex-col items-center text-center">
+            <Image
+              src="/brand/logo-emblem.png"
+              alt="PrintWibe"
+              width={48}
+              height={48}
+              className="h-12 w-12 object-contain"
+              priority
+            />
+            <h1 className="mt-4 text-2xl font-bold tracking-tight text-[#0f2744]">
+              Create your account
+            </h1>
+            <p className="mt-1 text-sm text-[#475569]">
+              Order custom prints &amp; track deliveries across India
+            </p>
           </div>
 
           <RegisterForm />
 
-          <p className="text-center text-sm text-muted-foreground">
+          <p className="mt-6 text-center text-sm text-[#475569]">
             Already have an account?{" "}
-            <Link href="/login" className="font-medium text-foreground hover:text-accent transition-colors">
+            <Link
+              href="/login"
+              className="font-semibold text-[#0369a1] hover:underline"
+            >
               Sign in
             </Link>
           </p>
         </div>
-      </main>
-      <Footer />
-    </div>
-  )
+      </div>
+    </StorefrontShell>
+  );
 }
