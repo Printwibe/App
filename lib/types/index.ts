@@ -292,6 +292,8 @@ export interface OrderItem {
   variant: {
     size: string;
     color: string;
+    sku?: string;
+    attributes?: Record<string, string>;
   };
   quantity: number;
   isCustomized: boolean;
@@ -359,6 +361,7 @@ export interface Order {
     | "cancelled";
   subtotal: number;
   shipping: number;
+  tax?: number;
   discount: number;
   promoCode?: string;
   total: number;

@@ -1,376 +1,331 @@
-"use client"
+"use client";
 
-import type React from "react"
+import type React from "react";
+import { useEffect, useState } from "react";
+import { Loader2, MapPin, Plus, Trash2 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { INDIAN_STATES } from "@/components/storefront/indian-states";
 
-import { useState, useEffect } from "react"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { Loader2, Plus, Pencil, Trash2, MapPin, Home, Briefcase, MapPinned } from "lucide-react"
-import { useToast } from "@/hooks/use-toast"
-
-interface Address {
-  _id: string
-  type: string
-  house: string
-  street: string
-  city: string
-  state: string
-  postalCode: string
-  country: string
-  isDefault: boolean
+interface AddressItem {
+  type: "home" | "work" | "other";
+  house: string;
+  street: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+  isDefault: boolean;
 }
 
 export default function AddressesPage() {
-  const { toast } = useToast()
-  const [addresses, setAddresses] = useState<Address[]>([])
-  const [loading, setLoading] = useState(true)
-  const [isDialogOpen, setIsDialogOpen] = useState(false)
-  const [editingAddress, setEditingAddress] = useState<Address | null>(null)
-  const [formData, setFormData] = useState({
+  const { toast } = useToast();
+  const [addresses, setAddresses] = useState<AddressItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState<AddressItem>({
     type: "home",
     house: "",
     street: "",
     city: "",
-    state: "",
+    state: "Maharashtra",
     postalCode: "",
     country: "India",
     isDefault: false,
-  })
-  const [saving, setSaving] = useState(false)
+  });
+
+  const loadAddresses = async () => {
+    try {
+      const res = await fetch("/api/user/profile", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setAddresses(Array.isArray(data.addresses) ? data.addresses : []);
+      }
+    } catch (err) {
+      console.error("Failed to fetch addresses:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    fetchAddresses()
-  }, [])
+    loadAddresses();
+  }, []);
 
-  const fetchAddresses = async () => {
+  const persistAddresses = async (next: AddressItem[]) => {
+    setSaving(true);
     try {
-      const res = await fetch("/api/user/addresses")
-      if (res.ok) {
-        const data = await res.json()
-        setAddresses(data)
-      } else {
-        toast({
-          title: "Error",
-          description: "Failed to load addresses",
-          variant: "destructive",
-        })
-      }
-    } catch (error) {
-      console.error("Failed to fetch addresses:", error)
-      toast({
-        title: "Error",
-        description: "Something went wrong",
-        variant: "destructive",
-      })
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setSaving(true)
-
-    try {
-      const url = editingAddress ? `/api/user/addresses/${editingAddress._id}` : "/api/user/addresses"
-      const method = editingAddress ? "PUT" : "POST"
-
-      const res = await fetch(url, {
-        method,
+      const res = await fetch("/api/user/profile", {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
-      })
-
-      if (res.ok) {
-        toast({
-          title: "Success",
-          description: editingAddress ? "Address updated successfully!" : "Address added successfully!",
-        })
-        await fetchAddresses()
-        setIsDialogOpen(false)
-        resetForm()
-      } else {
-        const data = await res.json()
-        toast({
-          title: "Error",
-          description: data.error || "Failed to save address",
-          variant: "destructive",
-        })
-      }
-    } catch (error) {
-      console.error("Failed to save address:", error)
+        body: JSON.stringify({ addresses: next }),
+      });
+      if (!res.ok) throw new Error("Save failed");
+      setAddresses(next);
+      return true;
+    } catch {
       toast({
-        title: "Error",
-        description: "Something went wrong",
+        title: "Could not save addresses",
+        description: "Please try again.",
         variant: "destructive",
-      })
+      });
+      return false;
     } finally {
-      setSaving(false)
+      setSaving(false);
     }
-  }
+  };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm("Are you sure you want to delete this address?")) return
-
-    try {
-      const res = await fetch(`/api/user/addresses/${id}`, { method: "DELETE" })
-      if (res.ok) {
-        toast({
-          title: "Success",
-          description: "Address deleted successfully!",
-        })
-        await fetchAddresses()
-      } else {
-        const data = await res.json()
-        toast({
-          title: "Error",
-          description: data.error || "Failed to delete address",
-          variant: "destructive",
-        })
-      }
-    } catch (error) {
-      console.error("Failed to delete address:", error)
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(form.postalCode.trim())) {
       toast({
-        title: "Error",
-        description: "Something went wrong",
+        title: "Invalid PIN code",
+        description: "Enter a valid 6-digit Indian PIN code.",
         variant: "destructive",
-      })
+      });
+      return;
     }
-  }
-
-  const handleEdit = (address: Address) => {
-    setEditingAddress(address)
-    setFormData({
-      type: address.type,
-      house: address.house,
-      street: address.street,
-      city: address.city,
-      state: address.state,
-      postalCode: address.postalCode,
-      country: address.country,
-      isDefault: address.isDefault,
-    })
-    setIsDialogOpen(true)
-  }
-
-  const resetForm = () => {
-    setEditingAddress(null)
-    setFormData({
-      type: "home",
-      house: "",
-      street: "",
-      city: "",
-      state: "",
-      postalCode: "",
+    const next = [...addresses];
+    const entry: AddressItem = {
+      ...form,
+      postalCode: form.postalCode.trim(),
       country: "India",
-      isDefault: false,
-    })
-  }
+      isDefault: next.length === 0 ? true : form.isDefault,
+    };
+    if (entry.isDefault) {
+      next.forEach((a) => (a.isDefault = false));
+    }
+    next.push(entry);
+    const ok = await persistAddresses(next);
+    if (ok) {
+      setShowForm(false);
+      setForm({
+        type: "home",
+        house: "",
+        street: "",
+        city: "",
+        state: "Maharashtra",
+        postalCode: "",
+        country: "India",
+        isDefault: false,
+      });
+      toast({ title: "Address added" });
+    }
+  };
+
+  const handleDelete = async (index: number) => {
+    const next = addresses.filter((_, i) => i !== index);
+    if (next.length > 0 && !next.some((a) => a.isDefault)) {
+      next[0].isDefault = true;
+    }
+    const ok = await persistAddresses(next);
+    if (ok) toast({ title: "Address removed" });
+  };
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="flex h-64 items-center justify-center rounded-xl border border-[#e2e8f0] bg-white">
+        <Loader2 className="h-7 w-7 animate-spin text-[#009fe3]" />
       </div>
-    )
+    );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <h2 className="text-xl font-semibold">Saved Addresses</h2>
-        <Dialog
-          open={isDialogOpen}
-          onOpenChange={(open) => {
-            setIsDialogOpen(open)
-            if (!open) resetForm()
-          }}
+        <div>
+          <h2 className="text-lg font-bold text-[#0f2744]">Saved Addresses</h2>
+          <p className="text-xs text-[#64748b]">
+            Manage your All-India delivery addresses for faster checkout.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowForm((s) => !s)}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#009fe3] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0284c7]"
         >
-          <DialogTrigger asChild>
-            <Button>
-              <Plus className="h-4 w-4 mr-2" />
-              Add Address
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>{editingAddress ? "Edit Address" : "Add New Address"}</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label>Address Type</Label>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant={formData.type === "home" ? "default" : "outline"}
-                    className="flex-1 flex items-center gap-2"
-                    onClick={() => setFormData({ ...formData, type: "home" })}
-                  >
-                    <Home className="h-4 w-4" />
-                    Home
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={formData.type === "work" ? "default" : "outline"}
-                    className="flex-1 flex items-center gap-2"
-                    onClick={() => setFormData({ ...formData, type: "work" })}
-                  >
-                    <Briefcase className="h-4 w-4" />
-                    Work
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={formData.type === "other" ? "default" : "outline"}
-                    className="flex-1 flex items-center gap-2"
-                    onClick={() => setFormData({ ...formData, type: "other" })}
-                  >
-                    <MapPinned className="h-4 w-4" />
-                    Other
-                  </Button>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label>House/Flat No.</Label>
-                <Input
-                  value={formData.house}
-                  onChange={(e) => setFormData({ ...formData, house: e.target.value })}
-                  placeholder="123, Building Name"
-                  required
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label>Street/Area</Label>
-                <Input
-                  value={formData.street}
-                  onChange={(e) => setFormData({ ...formData, street: e.target.value })}
-                  placeholder="Street name, Area"
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>City</Label>
-                  <Input
-                    value={formData.city}
-                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                    placeholder="Mumbai"
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>State</Label>
-                  <Input
-                    value={formData.state}
-                    onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                    placeholder="Maharashtra"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Postal Code</Label>
-                  <Input
-                    value={formData.postalCode}
-                    onChange={(e) => setFormData({ ...formData, postalCode: e.target.value })}
-                    placeholder="400001"
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Country</Label>
-                  <Input
-                    value={formData.country}
-                    onChange={(e) => setFormData({ ...formData, country: e.target.value })}
-                    placeholder="India"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="isDefault"
-                  checked={formData.isDefault}
-                  onChange={(e) => setFormData({ ...formData, isDefault: e.target.checked })}
-                  className="rounded border-border"
-                />
-                <Label htmlFor="isDefault" className="text-sm font-normal">
-                  Set as default address
-                </Label>
-              </div>
-
-              <Button type="submit" className="w-full" disabled={saving}>
-                {saving ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Saving...
-                  </>
-                ) : editingAddress ? (
-                  "Update Address"
-                ) : (
-                  "Add Address"
-                )}
-              </Button>
-            </form>
-          </DialogContent>
-        </Dialog>
+          <Plus className="h-3.5 w-3.5" />
+          Add Address
+        </button>
       </div>
 
+      {showForm && (
+        <form
+          onSubmit={handleAdd}
+          className="rounded-xl border border-[#e2e8f0] bg-white p-5 sm:p-6"
+        >
+          <h3 className="mb-4 text-sm font-bold text-[#0f2744]">
+            New Shipping Address
+          </h3>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#0f2744]">
+                Type
+              </label>
+              <select
+                value={form.type}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    type: e.target.value as AddressItem["type"],
+                  }))
+                }
+                className="h-10 w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 text-sm"
+              >
+                <option value="home">Home</option>
+                <option value="work">Work</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#0f2744]">
+                Flat / House *
+              </label>
+              <input
+                type="text"
+                required
+                value={form.house}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, house: e.target.value }))
+                }
+                className="h-10 w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#0f2744]">
+                Street / Area *
+              </label>
+              <input
+                type="text"
+                required
+                value={form.street}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, street: e.target.value }))
+                }
+                className="h-10 w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#0f2744]">
+                City *
+              </label>
+              <input
+                type="text"
+                required
+                value={form.city}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, city: e.target.value }))
+                }
+                className="h-10 w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#0f2744]">
+                State *
+              </label>
+              <select
+                value={form.state}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, state: e.target.value }))
+                }
+                className="h-10 w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 text-sm"
+              >
+                {INDIAN_STATES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#0f2744]">
+                6-Digit PIN Code *
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={form.postalCode}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    postalCode: e.target.value.replace(/\D/g, "").slice(0, 6),
+                  }))
+                }
+                className="h-10 w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 text-sm tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div className="mt-4 flex gap-2">
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-lg bg-[#0f2744] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e3a5f] disabled:opacity-50"
+            >
+              {saving ? "Saving…" : "Save Address"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowForm(false)}
+              className="rounded-lg border border-[#e2e8f0] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f1f5f9]"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
       {addresses.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16">
-            <MapPin className="h-16 w-16 text-muted-foreground mb-4" />
-            <h3 className="text-lg font-medium text-foreground mb-2">No addresses saved</h3>
-            <p className="text-muted-foreground">Add an address to make checkout faster</p>
-          </CardContent>
-        </Card>
+        <div className="rounded-xl border border-[#e2e8f0] bg-white px-6 py-12 text-center">
+          <MapPin className="mx-auto h-9 w-9 text-[#0f2744]/35" />
+          <p className="mt-3 text-sm font-semibold text-[#0f2744]">
+            No saved addresses yet
+          </p>
+          <p className="mt-1 text-xs text-[#64748b]">
+            Add a delivery address to speed up checkout.
+          </p>
+        </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {addresses.map((address) => (
-            <Card key={address._id}>
-              <CardHeader className="pb-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {addresses.map((addr, idx) => (
+            <div
+              key={idx}
+              className="flex flex-col justify-between rounded-xl border border-[#e2e8f0] bg-white p-5"
+            >
+              <div>
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-base flex items-center gap-2">
-                    {address.type === "home" && <Home className="h-4 w-4" />}
-                    {address.type === "work" && <Briefcase className="h-4 w-4" />}
-                    {address.type === "other" && <MapPinned className="h-4 w-4" />}
-                    {address.type.charAt(0).toUpperCase() + address.type.slice(1)}
-                    {address.isDefault && (
-                      <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded">Default</span>
-                    )}
-                  </CardTitle>
-                  <div className="flex gap-2">
-                    <Button variant="ghost" size="icon" onClick={() => handleEdit(address)}>
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    <Button variant="ghost" size="icon" onClick={() => handleDelete(address._id)}>
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
-                  </div>
+                  <span className="rounded border border-[#e2e8f0] bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-semibold capitalize text-[#0f2744]">
+                    {addr.type}
+                  </span>
+                  {addr.isDefault && (
+                    <span className="text-[11px] font-semibold text-[#0369a1]">
+                      Default
+                    </span>
+                  )}
                 </div>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  {address.house}, {address.street}
+                <p className="mt-3 text-sm text-[#0f172a]">
+                  {addr.house}, {addr.street}
+                  <br />
+                  {addr.city}, {addr.state} - {addr.postalCode}
+                  <br />
+                  {addr.country || "India"}
                 </p>
-                <p className="text-sm text-muted-foreground">
-                  {address.city}, {address.state} {address.postalCode}
-                </p>
-                <p className="text-sm text-muted-foreground">{address.country}</p>
-              </CardContent>
-            </Card>
+              </div>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleDelete(idx)}
+                className="mt-4 inline-flex w-fit items-center gap-1 text-xs font-medium text-[#64748b] hover:text-rose-700"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Remove
+              </button>
+            </div>
           ))}
         </div>
       )}
     </div>
-  )
+  );
 }

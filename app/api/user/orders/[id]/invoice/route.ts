@@ -268,7 +268,7 @@ function generateInvoiceHTML(order: any, user: any) {
           : ""
       }
       <div class="totals-row total">
-        <span>Total Amount:</span>
+        <span>Total Amount (GST inclusive):</span>
         <span>₹${order.total.toFixed(2)}</span>
       </div>
     </div>
@@ -281,8 +281,12 @@ function generateInvoiceHTML(order: any, user: any) {
           ? "Cash on Delivery"
           : order.paymentMethod === "razorpay" ||
               order.paymentMethod === "online"
-            ? "Online Payment"
-            : order.paymentMethod || "N/A"
+            ? "Razorpay (UPI / Card / Net Banking / Wallets)"
+            : order.paymentMethod === "manual_upi"
+              ? "UPI (Legacy Manual)"
+              : order.paymentMethod === "manual_qr"
+                ? "QR Code (Legacy Manual)"
+                : order.paymentMethod || "N/A"
       }</p>
       <p style="font-size: 14px;"><strong>Payment Status:</strong> <span class="badge badge-${order.paymentStatus}">${order.paymentStatus.toUpperCase()}</span></p>
       ${
