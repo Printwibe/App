@@ -3,11 +3,12 @@ import { ObjectId } from "mongodb"
 
 export interface Notification {
   _id?: ObjectId
-  type: "new_order" | "order_cancelled" | "customized_order"
+  type: "new_order" | "order_cancelled" | "customized_order" | "bulk_inquiry"
   title: string
   message: string
   orderId: string
   orderNumber: string
+  inquiryId?: string
   isRead: boolean
   createdAt: Date
 }

@@ -14,11 +14,12 @@ import { useToast } from "@/hooks/use-toast-hook";
 
 interface Notification {
   _id: string;
-  type: "new_order" | "order_cancelled" | "customized_order";
+  type: "new_order" | "order_cancelled" | "customized_order" | "bulk_inquiry";
   title: string;
   message: string;
   orderId: string;
   orderNumber: string;
+  inquiryId?: string;
   isRead: boolean;
   createdAt: string;
 }
@@ -111,8 +112,12 @@ export function AdminNotifications() {
       });
     }
 
-    // Navigate to order detail
+    // Navigate to order detail or inquiries inbox
     setOpen(false);
+    if (notification.type === "bulk_inquiry") {
+      router.push("/v1/admin/inquiries?tab=bulk");
+      return;
+    }
     router.push(`/v1/admin/orders/${notification.orderNumber}`);
   };
 
@@ -141,6 +146,8 @@ export function AdminNotifications() {
         return "🎨";
       case "order_cancelled":
         return "❌";
+      case "bulk_inquiry":
+        return "📦";
       default:
         return "📢";
     }
@@ -154,6 +161,8 @@ export function AdminNotifications() {
         return "bg-blue-50 border-blue-200";
       case "order_cancelled":
         return "bg-red-50 border-red-200";
+      case "bulk_inquiry":
+        return "bg-cyan-50 border-cyan-200";
       default:
         return "bg-gray-50 border-gray-200";
     }

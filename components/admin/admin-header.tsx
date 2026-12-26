@@ -71,7 +71,7 @@ export function AdminHeader({ onMenuClick }: { onMenuClick?: () => void }) {
     )?.title ?? "Admin";
 
   return (
-    <header className="sticky top-0 z-30 h-16 border-b border-[#e2e8f0] bg-white flex items-center justify-between px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 h-16 border-b border-[#e2e8f0] bg-white flex items-center justify-between px-4 sm:px-6 lg:px-8 print:hidden">
       <div className="flex items-center gap-3 min-w-0">
         <Button
           variant="ghost"

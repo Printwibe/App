@@ -115,7 +115,7 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
   return (
     <>
       {/* Desktop Sidebar */}
-      <aside className="fixed left-0 top-0 z-40 h-screen w-64 bg-[#0f2744] border-r border-[#0b1d33] hidden lg:flex lg:flex-col">
+      <aside className="fixed left-0 top-0 z-40 h-screen w-64 bg-[#0f2744] border-r border-[#0b1d33] hidden lg:flex lg:flex-col print:hidden">
         <div className="h-16 flex items-center px-5 border-b border-white/10">
           {renderBrandLockup()}
         </div>

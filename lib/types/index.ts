@@ -398,3 +398,39 @@ export interface LegalPage {
   createdAt: Date;
   updatedAt: Date;
 }
+
+// Bulk Quote / Inquiry Types
+export type InquiryStatus = "new" | "contacted" | "quoted" | "closed";
+
+export interface BulkInquiry {
+  _id?: ObjectId;
+  name: string;
+  phone: string;
+  email?: string;
+  companyName?: string;
+  productId?: ObjectId;
+  productName?: string;
+  categoryName?: string;
+  quantity: number;
+  neededBy?: string;
+  designFileUrl?: string;
+  designFileName?: string;
+  notes?: string;
+  status: InquiryStatus;
+  ownerNotes?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ContactInquiry {
+  _id?: ObjectId;
+  name: string;
+  email: string;
+  phone?: string | null;
+  subject: string;
+  message: string;
+  status: InquiryStatus | "read" | "replied";
+  ownerNotes?: string;
+  createdAt: Date;
+  updatedAt?: Date;
+}

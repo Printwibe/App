@@ -178,6 +178,48 @@ export const contactSchema = z.object({
   message: z.string().min(10, "Message must be at least 10 characters").max(1000),
 })
 
+// Bulk Quote & Inquiry Schemas
+export const inquiryStatusSchema = z.enum(["new", "contacted", "quoted", "closed"])
+
+export const createBulkInquirySchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(120),
+  phone: z
+    .string()
+    .trim()
+    .min(7, "Please enter a valid phone or WhatsApp number")
+    .max(20, "Phone number is too long"),
+  email: z
+    .string()
+    .trim()
+    .email("Please enter a valid email address")
+    .optional()
+    .or(z.literal("")),
+  companyName: z.string().trim().max(150).optional().or(z.literal("")),
+  productId: z.string().trim().optional().or(z.literal("")),
+  productName: z.string().trim().max(200).optional().or(z.literal("")),
+  categoryName: z.string().trim().max(150).optional().or(z.literal("")),
+  quantity: z.coerce
+    .number()
+    .int("Quantity must be a whole number")
+    .min(1, "Quantity must be at least 1")
+    .max(1000000, "Please contact us directly for quantities over 1,000,000"),
+  neededBy: z.string().trim().max(40).optional().or(z.literal("")),
+  designFileUrl: z
+    .string()
+    .trim()
+    .url("Invalid attachment URL")
+    .optional()
+    .or(z.literal("")),
+  designFileName: z.string().trim().max(255).optional().or(z.literal("")),
+  notes: z.string().trim().max(2000).optional().or(z.literal("")),
+})
+
+export const updateInquirySchema = z.object({
+  type: z.enum(["bulk", "contact"]).default("bulk"),
+  status: inquiryStatusSchema.optional(),
+  ownerNotes: z.string().max(4000).optional(),
+})
+
 // Payment Schema
 export const createRazorpayOrderSchema = z.object({
   amount: z.number().positive("Amount must be positive"),
