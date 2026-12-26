@@ -1,26 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { verifyToken } from "@/lib/auth";
-import { validateUploadFile } from "@/lib/customization";
+import {
+  getUploadBlobHandler,
+  type BlobPutFn,
+  validateUploadFile,
+} from "@/lib/customization";
 import type { CustomDesign } from "@/lib/types";
 import { put } from "@vercel/blob";
 import { ObjectId } from "mongodb";
-
-type BlobPutFn = (
-  pathname: string,
-  body: File | Blob | Buffer | ReadableStream,
-  options: { access: "public"; contentType?: string }
-) => Promise<{ url: string; pathname?: string; contentType?: string }>;
-
-let uploadBlobHandler: BlobPutFn | null = null;
-
-/**
- * Allows integration tests to inject an in-memory `@vercel/blob` mock.
- * Pass `null` to restore the real `put` implementation.
- */
-export function setUploadBlobHandler(handler: BlobPutFn | null) {
-  uploadBlobHandler = handler;
-}
 
 function getAuthenticatedUserId(request: NextRequest): ObjectId | null {
   const token = request.cookies.get("auth-token")?.value;
@@ -81,7 +69,7 @@ export async function POST(request: NextRequest) {
       blobPath = `designs/${userId.toHexString()}/${timestamp}-${sanitizedFilename}`;
     }
 
-    const putFn: BlobPutFn = uploadBlobHandler ?? put;
+    const putFn: BlobPutFn = getUploadBlobHandler() ?? put;
     const blob = await putFn(blobPath, file, {
       access: "public",
       contentType: validation.normalizedMimeType || file.type,

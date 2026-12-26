@@ -48,8 +48,8 @@ describe("Hardened cart, GST-inclusive checkout & payment verification (ticket #
     const { generateToken } = await import("@/lib/auth");
     userId = new ObjectId();
     userToken = generateToken(userId.toHexString(), "user");
-    const razorpayRoute = await import("@/app/api/payments/razorpay/route");
-    razorpayRoute.setRazorpayClientFactory(() => rzpMock as never);
+    const { setRazorpayClientFactory } = await import("@/lib/checkout");
+    setRazorpayClientFactory(() => rzpMock as never);
   });
 
   beforeEach(async () => {
@@ -159,8 +159,8 @@ describe("Hardened cart, GST-inclusive checkout & payment verification (ticket #
   });
 
   after(async () => {
-    const razorpayRoute = await import("@/app/api/payments/razorpay/route");
-    razorpayRoute.setRazorpayClientFactory(null);
+    const { setRazorpayClientFactory } = await import("@/lib/checkout");
+    setRazorpayClientFactory(null);
     await stopTestDb();
   });
 
@@ -612,5 +612,36 @@ describe("Hardened cart, GST-inclusive checkout & payment verification (ticket #
     const mugAfterCancel = await db.collection("products").findOne({ _id: legacyProductId });
     assert.equal(teeAfterCancel?.variants[0].stock, 10);
     assert.equal(mugAfterCancel?.variants[0].stock, 8);
+  });
+
+  it("rolls back promo code usedCount via releasePromoCodeUsage and never drops below 0", async () => {
+    const { getDatabase } = await import("@/lib/mongodb");
+    const { claimPromoCodeUsage, releasePromoCodeUsage } = await import("@/lib/checkout");
+    const db = await getDatabase();
+
+    await db.collection("promoCodes").insertOne({
+      code: "ROLLBACK1",
+      description: "Rollback test promo",
+      discountType: "fixed",
+      discountValue: 50,
+      minOrderValue: 100,
+      validFrom: new Date(Date.now() - 86_400_000),
+      validUntil: new Date(Date.now() + 86_400_000),
+      usageLimit: 1,
+      usedCount: 0,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    assert.equal(await claimPromoCodeUsage(db, "ROLLBACK1"), true);
+    assert.equal((await db.collection("promoCodes").findOne({ code: "ROLLBACK1" }))?.usedCount, 1);
+
+    assert.equal(await releasePromoCodeUsage(db, "ROLLBACK1"), true);
+    assert.equal((await db.collection("promoCodes").findOne({ code: "ROLLBACK1" }))?.usedCount, 0);
+
+    // Guarded so usedCount never drops below 0
+    assert.equal(await releasePromoCodeUsage(db, "ROLLBACK1"), false);
+    assert.equal((await db.collection("promoCodes").findOne({ code: "ROLLBACK1" }))?.usedCount, 0);
   });
 });

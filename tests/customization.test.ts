@@ -38,8 +38,8 @@ describe("PDP & Hybrid Customization APIs (ticket #21)", () => {
     const { generateToken } = await import("@/lib/auth");
     userId = new ObjectId();
     userToken = generateToken(userId.toHexString(), "user");
-    const uploadRoute = await import("@/app/api/upload/route");
-    uploadRoute.setUploadBlobHandler(blobMock.put);
+    const { setUploadBlobHandler } = await import("@/lib/customization");
+    setUploadBlobHandler(blobMock.put);
   });
 
   beforeEach(async () => {
@@ -91,8 +91,8 @@ describe("PDP & Hybrid Customization APIs (ticket #21)", () => {
   });
 
   after(async () => {
-    const uploadRoute = await import("@/app/api/upload/route");
-    uploadRoute.setUploadBlobHandler(null);
+    const { setUploadBlobHandler } = await import("@/lib/customization");
+    setUploadBlobHandler(null);
     await stopTestDb();
   });
 

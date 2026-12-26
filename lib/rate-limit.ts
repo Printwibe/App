@@ -97,6 +97,14 @@ export function resetRateLimits(prefix?: string): void {
   }
 }
 
+export function resetBulkUploadRateLimit(): void {
+  resetRateLimits("bulk-upload:")
+}
+
+export function resetBulkQuoteRateLimit(): void {
+  resetRateLimits("bulk-quote:")
+}
+
 /**
  * Predefined rate limit configurations
  */

@@ -8,13 +8,8 @@ import {
   getIdentifier,
   getRateLimitHeaders,
   rateLimits,
-  resetRateLimits,
 } from "@/lib/rate-limit";
 import type { BulkInquiry } from "@/lib/types";
-
-export function resetBulkQuoteRateLimit() {
-  resetRateLimits("bulk-quote:");
-}
 
 export async function POST(request: NextRequest) {
   try {

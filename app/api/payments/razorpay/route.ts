@@ -5,33 +5,11 @@ import { getPaymentSettings } from "@/lib/models/payment-settings";
 import {
   calculateServerOrderTotals,
   CheckoutError,
+  getRazorpayClientFactory,
   getRequestUser,
+  type RazorpayLike,
 } from "@/lib/checkout";
 import type { Cart } from "@/lib/types";
-
-type RazorpayLike = {
-  orders: {
-    create: (params: {
-      amount: number;
-      currency: string;
-      receipt: string;
-    }) => Promise<{ id: string; amount: number | string; currency: string }>;
-  };
-};
-
-type RazorpayFactory = (config: {
-  key_id: string;
-  key_secret: string;
-}) => RazorpayLike;
-
-let customRazorpayFactory: RazorpayFactory | null = null;
-
-/**
- * Dependency injection hook for API integration tests.
- */
-export function setRazorpayClientFactory(factory: RazorpayFactory | null) {
-  customRazorpayFactory = factory;
-}
 
 export async function POST(request: NextRequest) {
   try {
@@ -90,8 +68,9 @@ export async function POST(request: NextRequest) {
       process.env.RAZORPAY_KEY_SECRET ||
       "dummy_secret";
 
-    const razorpay: RazorpayLike = customRazorpayFactory
-      ? customRazorpayFactory({ key_id: keyId, key_secret: keySecret })
+    const customFactory = getRazorpayClientFactory();
+    const razorpay: RazorpayLike = customFactory
+      ? customFactory({ key_id: keyId, key_secret: keySecret })
       : (new Razorpay({ key_id: keyId, key_secret: keySecret }) as unknown as RazorpayLike);
 
     const order = await razorpay.orders.create({

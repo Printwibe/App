@@ -146,13 +146,6 @@ export async function normalizeAndValidateVariants(
     const colorRaw = (colorKey ? attrs[colorKey] : raw.color?.trim()) || "";
     const color = colorRaw ? parseColorOptionName(colorRaw) : "";
 
-    if (size && !sizeKey && raw.size?.trim()) {
-      // keep legacy size without forcing attribute key unless already present
-    }
-    if (colorRaw && !colorKey && raw.color?.trim()) {
-      // keep legacy color without forcing attribute key unless already present
-    }
-
     const rawSku = raw.sku?.trim().toUpperCase() || "";
     if (rawSku) {
       if (seenInProduct.has(rawSku)) {

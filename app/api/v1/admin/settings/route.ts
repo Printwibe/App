@@ -10,6 +10,7 @@ import {
 export interface StoreSettings {
   _id?: string;
   storeName: string;
+  logoUrl?: string;
   adminEmail: string;
   supportEmail: string;
   phone?: string;
@@ -75,6 +76,7 @@ export async function GET(request: NextRequest) {
     if (!settings) {
       const defaultSettings: StoreSettings = {
         storeName: "PrintWibe",
+        logoUrl: "",
         adminEmail: "",
         supportEmail: "",
         phone: "",
@@ -135,6 +137,7 @@ export async function PUT(request: NextRequest) {
 
     const stringFields: Array<
       | "storeName"
+      | "logoUrl"
       | "adminEmail"
       | "supportEmail"
       | "phone"
@@ -149,6 +152,7 @@ export async function PUT(request: NextRequest) {
       | "currency"
     > = [
       "storeName",
+      "logoUrl",
       "adminEmail",
       "supportEmail",
       "phone",

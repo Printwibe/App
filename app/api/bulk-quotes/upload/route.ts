@@ -1,36 +1,16 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { put } from "@vercel/blob";
-import { validateUploadFile } from "@/lib/customization";
+import {
+  getBulkUploadBlobHandler,
+  type BlobPutFn,
+  validateUploadFile,
+} from "@/lib/customization";
 import {
   checkRateLimit,
   getIdentifier,
   getRateLimitHeaders,
   rateLimits,
-  resetRateLimits,
 } from "@/lib/rate-limit";
-
-type BlobPutFn = (
-  pathname: string,
-  body: File | Blob | Buffer | ReadableStream,
-  options: { access: "public"; contentType?: string }
-) => Promise<{ url: string; pathname?: string; contentType?: string }>;
-
-let bulkUploadBlobHandler: BlobPutFn | null = null;
-
-/**
- * Allows integration tests to inject an in-memory `@vercel/blob` mock.
- * Pass `null` to restore the real `put` implementation.
- */
-export function setBulkUploadBlobHandler(handler: BlobPutFn | null) {
-  bulkUploadBlobHandler = handler;
-}
-
-/**
- * Allows integration tests to clear bulk-upload rate-limit buckets.
- */
-export function resetBulkUploadRateLimit() {
-  resetRateLimits("bulk-upload:");
-}
 
 export async function POST(request: NextRequest) {
   try {
@@ -75,7 +55,7 @@ export async function POST(request: NextRequest) {
     const sanitizedFilename = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const blobPath = `bulk-quotes/${timestamp}-${randomSuffix}-${sanitizedFilename}`;
 
-    const putFn: BlobPutFn = bulkUploadBlobHandler ?? put;
+    const putFn: BlobPutFn = getBulkUploadBlobHandler() ?? put;
     const blob = await putFn(blobPath, file, {
       access: "public",
       contentType: validation.normalizedMimeType || file.type,

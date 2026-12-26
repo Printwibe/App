@@ -11,6 +11,8 @@ import {
   CreditCard,
   FileText,
   ExternalLink,
+  Upload,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -39,6 +41,7 @@ function AdminSettingsInner() {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [message, setMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -47,6 +50,7 @@ function AdminSettingsInner() {
   // Store Info state
   const [store, setStore] = useState({
     storeName: "PrintWibe",
+    logoUrl: "",
     adminEmail: "",
     supportEmail: "",
     phone: "",
@@ -108,6 +112,7 @@ function AdminSettingsInner() {
           const s = data.settings || {};
           setStore({
             storeName: s.storeName || "PrintWibe",
+            logoUrl: s.logoUrl || "",
             adminEmail: s.adminEmail || "",
             supportEmail: s.supportEmail || "",
             phone: s.phone || "",
@@ -191,6 +196,33 @@ function AdminSettingsInner() {
     router.replace(tab === "store" ? "/v1/admin/settings" : `/v1/admin/settings?tab=${tab}`, {
       scroll: false,
     });
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setUploadingLogo(true);
+    setMessage(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/v1/admin/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) {
+        throw new Error(data.error || "Failed to upload logo");
+      }
+      setStore((prev) => ({ ...prev, logoUrl: data.url }));
+      flash("success", "Logo uploaded. Click Save Store Info to apply.");
+    } catch (err) {
+      flash("error", err instanceof Error ? err.message : "Failed to upload logo.");
+    } finally {
+      setUploadingLogo(false);
+    }
   };
 
   const handleSaveStore = async () => {
@@ -362,6 +394,51 @@ function AdminSettingsInner() {
                   value={store.storeName}
                   onChange={(e) => setStore({ ...store, storeName: e.target.value })}
                 />
+              </div>
+              <div>
+                <Label className="text-sm text-[#0f172a]">Store Logo</Label>
+                <div className="mt-1.5 flex items-center gap-4">
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#e2e8f0] bg-[#f8fafc]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={store.logoUrl || "/brand/logo-emblem.png"}
+                      alt="Store logo preview"
+                      className="h-full w-full object-contain p-1"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-medium text-[#0f2744] hover:bg-[#f1f5f9]">
+                      {uploadingLogo ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="h-3.5 w-3.5" />
+                      )}
+                      <span>{uploadingLogo ? "Uploading..." : "Upload Logo"}</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="sr-only"
+                        disabled={uploadingLogo}
+                        onChange={handleLogoUpload}
+                      />
+                    </label>
+                    {store.logoUrl && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 px-2 text-xs text-[#64748b] hover:text-rose-600"
+                        onClick={() => setStore({ ...store, logoUrl: "" })}
+                      >
+                        <X className="h-3.5 w-3.5 mr-1" />
+                        Reset
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <p className="mt-1 text-[11px] text-[#64748b]">
+                  PNG, JPG, or WEBP (max 5 MB). Uses the default PrintWibe emblem when empty.
+                </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>

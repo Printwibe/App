@@ -12,6 +12,7 @@ import {
   deductOrderStock,
   getRequestUser,
   isAllowedPaymentMethod,
+  releasePromoCodeUsage,
   verifyRazorpaySignature,
 } from "@/lib/checkout";
 import {
@@ -149,17 +150,6 @@ export async function POST(request: NextRequest) {
           {
             error: `Insufficient stock for ${priced.name} (${label}). Available: ${priced.matchedVariant.stock}`,
           },
-          { status: 400 }
-        );
-      }
-    }
-
-    // Atomically enforce promo usageLimit and increment usedCount
-    if (totals.appliedPromoCode) {
-      const claimed = await claimPromoCodeUsage(db, totals.appliedPromoCode);
-      if (!claimed) {
-        return NextResponse.json(
-          { error: "This promo code has reached its usage limit or is no longer valid." },
           { status: 400 }
         );
       }
@@ -365,7 +355,32 @@ export async function POST(request: NextRequest) {
       updatedAt: new Date(),
     };
 
-    const insertResult = await db.collection<Order>("orders").insertOne(order);
+    // Atomically enforce promo usageLimit and increment usedCount right before order insertion
+    let promoClaimed = false;
+    if (totals.appliedPromoCode) {
+      const claimed = await claimPromoCodeUsage(db, totals.appliedPromoCode);
+      if (!claimed) {
+        return NextResponse.json(
+          { error: "This promo code has reached its usage limit or is no longer valid." },
+          { status: 400 }
+        );
+      }
+      promoClaimed = true;
+    }
+
+    let insertResult;
+    try {
+      insertResult = await db.collection<Order>("orders").insertOne(order);
+    } catch (insertError) {
+      if (promoClaimed && totals.appliedPromoCode) {
+        try {
+          await releasePromoCodeUsage(db, totals.appliedPromoCode);
+        } catch (rollbackErr) {
+          console.error("Promo usage rollback failed:", rollbackErr);
+        }
+      }
+      throw insertError;
+    }
 
     // Deduct inventory by canonical sku (legacy { size, color } fallback)
     await deductOrderStock(

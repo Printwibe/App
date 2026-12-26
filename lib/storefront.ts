@@ -20,6 +20,7 @@ export interface FaqItem {
 
 export interface PublicStoreSettings {
   storeName: string;
+  logoUrl?: string;
   supportEmail: string;
   phone: string;
   whatsappNumber: string;
@@ -169,6 +170,7 @@ export function mergePublicSettings(
       typeof doc.storeName === "string" && doc.storeName.trim().length > 0
         ? doc.storeName
         : "PrintWibe",
+    logoUrl: typeof doc.logoUrl === "string" ? doc.logoUrl : "",
     supportEmail: typeof doc.supportEmail === "string" ? doc.supportEmail : "",
     phone: typeof doc.phone === "string" ? doc.phone : "",
     whatsappNumber: typeof doc.whatsappNumber === "string" ? doc.whatsappNumber.trim() : "",

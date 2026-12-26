@@ -40,22 +40,23 @@ describe("Bulk Quotes, Admin Inquiries & Legacy Orders (ticket #23)", () => {
     await startTestDb();
     const { generateAdminToken } = await import("@/lib/auth");
     adminToken = generateAdminToken(new ObjectId().toHexString());
-    const uploadRoute = await import("@/app/api/bulk-quotes/upload/route");
-    uploadRoute.setBulkUploadBlobHandler(blobMock.put);
+    const { setBulkUploadBlobHandler } = await import("@/lib/customization");
+    setBulkUploadBlobHandler(blobMock.put);
   });
 
   beforeEach(async () => {
     await clearTestDb();
     blobMock.reset();
-    const uploadRoute = await import("@/app/api/bulk-quotes/upload/route");
-    uploadRoute.resetBulkUploadRateLimit();
-    const quoteRoute = await import("@/app/api/bulk-quotes/route");
-    quoteRoute.resetBulkQuoteRateLimit();
+    const { resetBulkUploadRateLimit, resetBulkQuoteRateLimit } = await import(
+      "@/lib/rate-limit"
+    );
+    resetBulkUploadRateLimit();
+    resetBulkQuoteRateLimit();
   });
 
   after(async () => {
-    const uploadRoute = await import("@/app/api/bulk-quotes/upload/route");
-    uploadRoute.setBulkUploadBlobHandler(null);
+    const { setBulkUploadBlobHandler } = await import("@/lib/customization");
+    setBulkUploadBlobHandler(null);
     await stopTestDb();
   });
 

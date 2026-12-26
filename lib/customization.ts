@@ -1,5 +1,38 @@
 import type { CustomizationMode, PreviewTemplate } from "@/lib/types";
 
+export type BlobPutFn = (
+  pathname: string,
+  body: File | Blob | Buffer | ReadableStream,
+  options: { access: "public"; contentType?: string }
+) => Promise<{ url: string; pathname?: string; contentType?: string }>;
+
+let uploadBlobHandler: BlobPutFn | null = null;
+let bulkUploadBlobHandler: BlobPutFn | null = null;
+
+/**
+ * Allows integration tests to inject an in-memory `@vercel/blob` mock.
+ * Pass `null` to restore the real `put` implementation.
+ */
+export function setUploadBlobHandler(handler: BlobPutFn | null) {
+  uploadBlobHandler = handler;
+}
+
+export function getUploadBlobHandler(): BlobPutFn | null {
+  return uploadBlobHandler;
+}
+
+/**
+ * Allows integration tests to inject an in-memory `@vercel/blob` mock for bulk quote uploads.
+ * Pass `null` to restore the real `put` implementation.
+ */
+export function setBulkUploadBlobHandler(handler: BlobPutFn | null) {
+  bulkUploadBlobHandler = handler;
+}
+
+export function getBulkUploadBlobHandler(): BlobPutFn | null {
+  return bulkUploadBlobHandler;
+}
+
 export const MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export const ALLOWED_IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "svg"] as const;

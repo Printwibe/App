@@ -267,6 +267,58 @@ export async function claimPromoCodeUsage(
 }
 
 /**
+ * Rolls back a previously claimed promo code usage if order insertion fails.
+ * Guarded so `usedCount` never goes below 0.
+ */
+export async function releasePromoCodeUsage(
+  db: Db,
+  rawCode: string
+): Promise<boolean> {
+  const code = rawCode.trim().toUpperCase();
+  if (!code) return false;
+  const result = await db.collection<PromoCode>("promoCodes").findOneAndUpdate(
+    {
+      code,
+      usedCount: { $gt: 0 },
+    },
+    {
+      $inc: { usedCount: -1 },
+      $set: { updatedAt: new Date() },
+    },
+    { returnDocument: "after" }
+  );
+  return Boolean(result);
+}
+
+export type RazorpayLike = {
+  orders: {
+    create: (params: {
+      amount: number;
+      currency: string;
+      receipt: string;
+    }) => Promise<{ id: string; amount: number | string; currency: string }>;
+  };
+};
+
+export type RazorpayFactory = (config: {
+  key_id: string;
+  key_secret: string;
+}) => RazorpayLike;
+
+let customRazorpayFactory: RazorpayFactory | null = null;
+
+/**
+ * Dependency injection hook for API integration tests.
+ */
+export function setRazorpayClientFactory(factory: RazorpayFactory | null) {
+  customRazorpayFactory = factory;
+}
+
+export function getRazorpayClientFactory(): RazorpayFactory | null {
+  return customRazorpayFactory;
+}
+
+/**
  * Recomputes authoritative GST-inclusive checkout totals strictly from MongoDB.
  * Ignores any client-sent unitPrice, customizationFee, discount, shippingCost, or amount.
  */
