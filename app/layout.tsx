@@ -1,23 +1,40 @@
 import type React from "react";
 import type { Metadata } from "next";
 import Script from "next/script";
-import { Geist, Geist_Mono, Playfair_Display } from "next/font/google";
+import {
+  Plus_Jakarta_Sans,
+  Noto_Sans_Devanagari,
+  Geist_Mono,
+} from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { ToastProvider } from "@/components/toast/toast-provider";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import "./globals.css";
 
-const _geist = Geist({ subsets: ["latin"] });
-const _geistMono = Geist_Mono({ subsets: ["latin"] });
-const _playfair = Playfair_Display({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-plus-jakarta-sans",
+  display: "swap",
+});
+
+const notoSansDevanagari = Noto_Sans_Devanagari({
+  subsets: ["devanagari"],
   weight: ["400", "500", "600", "700"],
+  variable: "--font-noto-sans-devanagari",
+  display: "swap",
+});
+
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-geist-mono",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
   title: "PrintWibe - Custom Printed Products | T-Shirts, Mugs, Bottles & More",
   description:
-    "Design and order custom printed products online. Upload your artwork on t-shirts, shirts, mugs, bottles and more. Premium quality, fast delivery, affordable prices. Create personalized gifts today!",
+    "Design and order custom printed products online. Upload your artwork on t-shirts, mugs, bottles, photoframes and more. All-India shipping with Razorpay and COD.",
   keywords: [
     "custom prints",
     "personalized products",
@@ -29,13 +46,13 @@ export const metadata: Metadata = {
     "personalized gifts",
     "custom apparel",
     "photo mugs",
-    "custom shirts",
     "design your own",
     "bulk printing",
     "corporate gifts",
+    "India",
   ],
-  authors: [{ name: "Rutik Kulkarni", url: "https://printwibe.com" }],
-  creator: "Rutik Kulkarni",
+  authors: [{ name: "PrintWibe", url: "https://printwibe.com" }],
+  creator: "PrintWibe",
   publisher: "PrintWibe",
   generator: "Next.js",
   metadataBase: new URL(
@@ -43,17 +60,17 @@ export const metadata: Metadata = {
   ),
   openGraph: {
     type: "website",
-    locale: "en_US",
+    locale: "en_IN",
     url: "https://printwibe.com",
     siteName: "PrintWibe",
     title: "PrintWibe - Custom Printed Products | Design Your Own Merch",
     description:
-      "Upload your designs and create custom printed t-shirts, mugs, bottles & more. High-quality printing, fast delivery, and affordable prices. Start designing now!",
+      "Upload your designs and create custom printed t-shirts, mugs, bottles & more. High-quality printing and all-India delivery.",
     images: [
       {
-        url: "/og-image.png",
-        width: 1200,
-        height: 630,
+        url: "/brand/logo-lockup.png",
+        width: 800,
+        height: 800,
         alt: "PrintWibe - Custom Printed Products",
       },
     ],
@@ -62,8 +79,8 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "PrintWibe - Custom Printed Products",
     description:
-      "Design custom t-shirts, mugs, bottles & more. Upload your artwork and get premium quality prints delivered to your door.",
-    images: ["/twitter-image.png"],
+      "Design custom t-shirts, mugs, bottles & more. Upload your artwork and get premium quality prints delivered across India.",
+    images: ["/brand/logo-lockup.png"],
     creator: "@printwibe",
   },
   robots: {
@@ -76,11 +93,6 @@ export const metadata: Metadata = {
       "max-image-preview": "large",
       "max-snippet": -1,
     },
-  },
-  verification: {
-    google: "your-google-verification-code",
-    // yandex: 'your-yandex-verification-code',
-    // bing: 'your-bing-verification-code',
   },
   alternates: {
     canonical: "/",
@@ -100,18 +112,14 @@ export default function RootLayout({
     url: process.env.NEXT_PUBLIC_APP_URL || "https://printwibe.com",
     logo: `${
       process.env.NEXT_PUBLIC_APP_URL || "https://printwibe.com"
-    }/logo.png`,
+    }/brand/logo-emblem.png`,
     description:
-      "Design and order custom printed products online. Premium quality t-shirts, mugs, bottles and more.",
-    founder: {
-      "@type": "Person",
-      name: "Harish Chunarkar",
-    },
+      "Design and order custom printed products online across India. T-shirts, mugs, bottles, photoframes and more.",
     sameAs: ["https://instagram.com/print_wibe"],
     contactPoint: {
       "@type": "ContactPoint",
       contactType: "Customer Service",
-      email: "contact@printwibe.com",
+      areaServed: "IN",
     },
     potentialAction: {
       "@type": "SearchAction",
@@ -126,7 +134,10 @@ export default function RootLayout({
   };
 
   return (
-    <html lang="en">
+    <html
+      lang="en"
+      className={`${plusJakartaSans.variable} ${notoSansDevanagari.variable} ${geistMono.variable}`}
+    >
       <head>
         {/* Google Analytics */}
         <Script
@@ -151,7 +162,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       </head>
-      <body className={`font-sans antialiased`} suppressHydrationWarning>
+      <body className="font-sans antialiased bg-background text-foreground" suppressHydrationWarning>
         <AuthProvider>
           <ToastProvider>{children}</ToastProvider>
         </AuthProvider>

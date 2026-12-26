@@ -16,20 +16,19 @@ export async function GET() {
     const settings = await settingsCollection.findOne({});
 
     if (!settings) {
-      // Return default settings if none exist
+      // Return clean Indian defaults if no settings document exists yet
       return NextResponse.json({
         settings: {
           storeName: "PrintWibe",
-          supportEmail: "contact@printwibe.com",
-          phone: "+1 (555) 123-4567",
-          address: "123 Main Street",
-          city: "San Francisco",
-          state: "CA",
-          country: "United States",
-          postalCode: "94105",
-          businessHours: "Monday - Friday: 9:00 AM - 6:00 PM",
-          aboutUs:
-            "PrintWibe is a leading print-on-demand platform offering custom merchandise.",
+          supportEmail: "",
+          phone: "",
+          address: "",
+          city: "",
+          state: "",
+          country: "India",
+          postalCode: "",
+          businessHours: "",
+          aboutUs: "",
           currency: "INR",
           shippingCost: 0,
           paymentMethods: {

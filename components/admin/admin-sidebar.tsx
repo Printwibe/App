@@ -36,8 +36,8 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
   const pathname = usePathname();
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    window.location.href = "/login";
+    await fetch("/api/v1/admin/auth/logout", { method: "POST" });
+    window.location.href = "/v1/admin/login";
   };
 
   return (
