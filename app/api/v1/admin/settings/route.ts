@@ -8,6 +8,7 @@ export interface StoreSettings {
   adminEmail: string
   supportEmail: string
   phone: string
+  whatsappNumber?: string
   address: string
   city: string
   state: string
@@ -16,8 +17,25 @@ export interface StoreSettings {
   businessHours: string
   aboutUs: string
   shippingCost: number
+  freeShippingThreshold?: number
+  lowStockThreshold?: number
   taxRate: number
   currency: string
+  announcementBar?: {
+    enabled: boolean
+    text: string
+  }
+  hero?: {
+    headline: string
+    subcopy: string
+    primaryCta: string
+    secondaryCta: string
+    imageUrl?: string
+  }
+  faqs?: Array<{
+    question: string
+    answer: string
+  }>
   paymentMethods?: {
     razorpay?: {
       enabled: boolean
