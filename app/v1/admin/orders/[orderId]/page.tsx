@@ -1,1064 +1,802 @@
-"use client"
+"use client";
 
-import { useState, useEffect } from "react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Badge } from "@/components/ui/badge"
-import { Separator } from "@/components/ui/separator"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { ArrowLeft, Download, Printer, Loader2, Package, User, CreditCard, MapPin, X } from "lucide-react"
-import Link from "next/link"
-import Image from "next/image"
-import { useParams, useRouter } from "next/navigation"
-import { useCurrency } from "@/hooks/use-currency"
+import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  Download,
+  Printer,
+  Loader2,
+  Package,
+  User,
+  CreditCard,
+  MapPin,
+  FileText,
+  ExternalLink,
+  CheckCircle2,
+  AlertCircle,
+  Palette,
+  Info,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { formatInr } from "@/lib/storefront";
+import { isPdfUpload } from "@/lib/customization";
 
 const statusColors: Record<string, string> = {
-  pending: "bg-yellow-100 text-yellow-800 border-yellow-200",
-  confirmed: "bg-cyan-100 text-cyan-800 border-cyan-200",
-  processing: "bg-blue-100 text-blue-800 border-blue-200",
-  shipped: "bg-purple-100 text-purple-800 border-purple-200",
-  delivered: "bg-green-100 text-green-800 border-green-200",
-  cancelled: "bg-red-100 text-red-800 border-red-200",
-}
+  pending: "bg-amber-50 text-amber-800 border-amber-200",
+  confirmed: "bg-[#e0f2fe] text-[#0369a1] border-[#bae6fd]",
+  processing: "bg-indigo-50 text-indigo-800 border-indigo-200",
+  shipped: "bg-purple-50 text-purple-800 border-purple-200",
+  delivered: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  cancelled: "bg-red-50 text-red-700 border-red-200",
+};
 
 const paymentStatusColors: Record<string, string> = {
-  pending: "bg-yellow-100 text-yellow-800 border-yellow-200",
-  paid: "bg-green-100 text-green-800 border-green-200",
-  failed: "bg-red-100 text-red-800 border-red-200",
+  pending: "bg-amber-50 text-amber-800 border-amber-200",
+  paid: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  failed: "bg-red-50 text-red-700 border-red-200",
+};
+
+interface DesignAsset {
+  label: string;
+  url: string;
+  filename: string;
+  contentType?: string;
+  isMockup?: boolean;
+  positionText?: string;
+}
+
+interface OrderItemData {
+  productId?: string;
+  name?: string;
+  productImage?: string | null;
+  variant?: {
+    size?: string;
+    color?: string;
+    sku?: string;
+    attributes?: Record<string, string>;
+  };
+  quantity: number;
+  isCustomized?: boolean;
+  buyPlain?: boolean;
+  unitPrice?: number;
+  customizationFee?: number;
+  itemTotal?: number;
+  customizationNotes?: string;
+  customizationData?: {
+    mode?: string;
+    placement?: string;
+    notes?: string;
+    uploads?: Array<{
+      url: string;
+      filename?: string;
+      contentType?: string;
+    }>;
+    viewDesigns?: Record<
+      string,
+      {
+        viewId?: string;
+        url?: string;
+        filename?: string;
+        contentType?: string;
+        customPosition?: {
+          x?: number;
+          y?: number;
+          width?: number;
+          height?: number;
+          scale?: number;
+          rotation?: number;
+        };
+      }
+    >;
+  };
+  viewDesigns?: Record<
+    string,
+    {
+      fileUrl?: string;
+      fileName?: string;
+      customPosition?: {
+        x?: number;
+        y?: number;
+        width?: number;
+        height?: number;
+        rotation?: number;
+      };
+    }
+  >;
+  customDesign?: {
+    fileUrl?: string;
+    fileName?: string;
+  };
+  customDesigns?: {
+    front?: { fileUrl?: string; fileName?: string };
+    back?: { fileUrl?: string; fileName?: string };
+    wraparound?: { fileUrl?: string; fileName?: string };
+    preview?: { fileUrl?: string; fileName?: string };
+    notes?: string;
+  };
 }
 
 interface OrderData {
-  _id: string
-  orderId: string
-  userId: string
-  items: Array<{
-    productId: string
-    name: string
-    productImage?: string
-    variant: {
-      size: string
-      color: string
-    }
-    quantity: number
-    isCustomized: boolean
-    // New format: viewDesigns (numbered views)
-    viewDesigns?: Record<number, {
-      designId: string
-      fileUrl: string
-      fileName: string
-      customPosition?: {
-        x: number
-        y: number
-        width: number
-        height: number
-        rotation?: number
-      }
-    }>
-    customizationNotes?: string
-    // Legacy format
-    customDesign?: {
-      fileUrl: string
-      fileName: string
-    }
-    customDesigns?: {
-      front?: {
-        fileUrl: string
-        fileName: string
-      }
-      back?: {
-        fileUrl: string
-        fileName: string
-      }
-      wraparound?: {
-        fileUrl: string
-        fileName: string
-      }
-      preview?: {
-        fileUrl: string
-        fileName: string
-      }
-      notes?: string
-    }
-    unitPrice: number
-    customizationFee: number
-    itemTotal: number
-  }>
-  shippingAddress: {
-    type: string
-    house: string
-    street: string
-    city: string
-    state: string
-    postalCode: string
-    country: string
-  }
-  paymentMethod: string
-  paymentStatus: string
-  razorpayPaymentId?: string
-  razorpayOrderId?: string
+  _id: string;
+  orderId: string;
+  userId?: string;
+  items: OrderItemData[];
+  shippingAddress?: {
+    type?: string;
+    house?: string;
+    street?: string;
+    city?: string;
+    state?: string;
+    postalCode?: string;
+    country?: string;
+  };
+  paymentMethod?: string;
+  paymentStatus?: string;
+  razorpayPaymentId?: string;
+  razorpayOrderId?: string;
   manualPaymentDetails?: {
-    transactionId?: string
-    screenshotUrl?: string
-    method?: "upi" | "qr"
-  }
-  orderStatus: string
-  subtotal: number
-  shipping: number
-  discount: number
-  promoCode?: string
-  total: number
-  createdAt: string
-  updatedAt: string
+    transactionId?: string;
+    screenshotUrl?: string;
+    method?: "upi" | "qr";
+  };
+  orderStatus?: string;
+  subtotal?: number;
+  shipping?: number;
+  discount?: number;
+  promoCode?: string;
+  total?: number;
+  createdAt: string;
+  updatedAt?: string;
   user?: {
-    name: string
-    email: string
-    phone?: string
+    name?: string;
+    email?: string;
+    phone?: string;
+  };
+}
+
+function extractItemAssets(item: OrderItemData): DesignAsset[] {
+  const assets: DesignAsset[] = [];
+
+  // 1. New ticket #21/#22 format: customizationData.uploads (original high-res artwork / PDF)
+  if (Array.isArray(item.customizationData?.uploads)) {
+    item.customizationData.uploads.forEach((upload, idx) => {
+      if (!upload?.url) return;
+      assets.push({
+        label:
+          item.customizationData!.uploads!.length > 1
+            ? `Original Artwork ${idx + 1}`
+            : "Original Artwork",
+        url: upload.url,
+        filename: upload.filename || `artwork-${idx + 1}`,
+        contentType: upload.contentType,
+      });
+    });
+  }
+
+  // 2. New format: customizationData.viewDesigns (live preview placements)
+  if (item.customizationData?.viewDesigns) {
+    Object.entries(item.customizationData.viewDesigns).forEach(([key, vd]) => {
+      if (!vd?.url) return;
+      const pos = vd.customPosition;
+      const posText = pos
+        ? [
+            pos.width ? `${Math.round(pos.width)}% × ${Math.round(pos.height ?? pos.width)}%` : "",
+            pos.scale ? `Scale ${Number(pos.scale).toFixed(2)}×` : "",
+            pos.rotation ? `${Math.round(pos.rotation)}°` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "";
+      assets.push({
+        label: `View: ${vd.viewId || key}`,
+        url: vd.url,
+        filename: vd.filename || `view-${key}.png`,
+        contentType: vd.contentType,
+        isMockup: true,
+        positionText: posText || undefined,
+      });
+    });
+  }
+
+  // 3. Legacy numbered viewDesigns
+  if (item.viewDesigns && Object.keys(item.viewDesigns).length > 0) {
+    Object.entries(item.viewDesigns).forEach(([idx, vd]) => {
+      if (!vd?.fileUrl) return;
+      const pos = vd.customPosition;
+      const posText =
+        pos && pos.width && pos.height
+          ? `${Math.round(pos.width)}% × ${Math.round(pos.height)}%${pos.rotation ? ` · ${Math.round(pos.rotation)}°` : ""}`
+          : "";
+      assets.push({
+        label: `View ${Number.parseInt(idx, 10) + 1}`,
+        url: vd.fileUrl,
+        filename: vd.fileName || `view-${idx}.png`,
+        positionText: posText || undefined,
+      });
+    });
+  }
+
+  // 4. Legacy customDesigns (front / back / wraparound / preview)
+  if (item.customDesigns) {
+    const map: Array<["front" | "back" | "wraparound" | "preview", string, boolean]> = [
+      ["front", "Front Design", false],
+      ["back", "Back Design", false],
+      ["wraparound", "Wraparound Design", false],
+      ["preview", "Mockup Preview", true],
+    ];
+    for (const [key, label, isMockup] of map) {
+      const entry = item.customDesigns[key];
+      if (entry?.fileUrl) {
+        assets.push({
+          label,
+          url: entry.fileUrl,
+          filename: entry.fileName || `${key}.png`,
+          isMockup,
+        });
+      }
+    }
+  }
+
+  // 5. Legacy single customDesign
+  if (item.customDesign?.fileUrl) {
+    assets.push({
+      label: "Custom Design",
+      url: item.customDesign.fileUrl,
+      filename: item.customDesign.fileName || "custom-design.png",
+    });
+  }
+
+  return assets;
+}
+
+function getItemNotes(item: OrderItemData): string {
+  return (
+    item.customizationData?.notes ||
+    item.customizationNotes ||
+    item.customDesigns?.notes ||
+    ""
+  ).trim();
+}
+
+function getVariantEntries(item: OrderItemData): Array<[string, string]> {
+  if (item.variant?.attributes && Object.keys(item.variant.attributes).length > 0) {
+    return Object.entries(item.variant.attributes).filter(([, v]) => Boolean(v));
+  }
+  const entries: Array<[string, string]> = [];
+  if (item.variant?.size) entries.push(["Size", item.variant.size]);
+  if (item.variant?.color) entries.push(["Color", item.variant.color]);
+  return entries;
+}
+
+function formatPaymentMethod(method?: string): string {
+  switch (method) {
+    case "razorpay":
+      return "Razorpay (Online)";
+    case "cod":
+      return "Cash on Delivery";
+    case "manual_upi":
+      return "Legacy Manual UPI";
+    case "manual_qr":
+      return "Legacy Manual QR";
+    default:
+      return method || "—";
   }
 }
 
-export default function OrderDetailPage() {
-  const params = useParams()
-  const router = useRouter()
-  const orderId = params.orderId as string
-  const [order, setOrder] = useState<OrderData | null>(null)
-  const [status, setStatus] = useState("")
-  const [paymentStatus, setPaymentStatus] = useState("")
-  const [isUpdating, setIsUpdating] = useState(false)
-  const [isUpdatingPayment, setIsUpdatingPayment] = useState(false)
-  const [isLoading, setIsLoading] = useState(true)
-  const [previewImage, setPreviewImage] = useState<{url: string, name: string, type: string} | null>(null)
-  const { symbol: currencySymbol } = useCurrency()
+export default function OrderPrintSheetPage() {
+  const params = useParams();
+  const router = useRouter();
+  const orderId = params.orderId as string;
+
+  const [order, setOrder] = useState<OrderData | null>(null);
+  const [status, setStatus] = useState("");
+  const [paymentStatus, setPaymentStatus] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSavingStatus, setIsSavingStatus] = useState(false);
+  const [isSavingPayment, setIsSavingPayment] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const fetchOrder = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await fetch(`/api/v1/admin/orders/${encodeURIComponent(orderId)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.order) {
+          setOrder(data.order);
+          setStatus(data.order.orderStatus || "pending");
+          setPaymentStatus(data.order.paymentStatus || "pending");
+          return;
+        }
+      }
+      setOrder(null);
+    } catch (err) {
+      console.error("Failed to fetch order:", err);
+      setOrder(null);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [orderId]);
 
   useEffect(() => {
-    fetchOrder()
-  }, [orderId])
+    void fetchOrder();
+  }, [fetchOrder]);
 
-  const fetchOrder = async () => {
-    setIsLoading(true)
-    try {
-      const response = await fetch(`/api/v1/admin/orders?search=${orderId}`)
-      if (response.ok) {
-        const data = await response.json()
-        if (data.orders && data.orders.length > 0) {
-          const orderData = data.orders[0]
-          setOrder(orderData)
-          setStatus(orderData.orderStatus)
-          setPaymentStatus(orderData.paymentStatus)
-        }
-      }
-    } catch (error) {
-      console.error("Failed to fetch order:", error)
-    } finally {
-      setIsLoading(false)
-    }
-  }
+  const showToast = (type: "success" | "error", text: string) => {
+    setFeedback({ type, text });
+    window.setTimeout(() => {
+      setFeedback((curr) => (curr?.text === text ? null : curr));
+    }, 3000);
+  };
 
   const handleStatusUpdate = async () => {
-    if (!order) return
-    
-    setIsUpdating(true)
+    if (!order) return;
+    setIsSavingStatus(true);
     try {
-      const updatePayload: any = { status }
-      
-      // Auto-update payment status to paid when delivered
-      if (status === "delivered") {
-        updatePayload.paymentStatus = "paid"
-      }
-      
-      const response = await fetch(`/api/v1/admin/orders/${order._id}`, {
+      const payload: Record<string, string> = { status };
+      if (status === "delivered") payload.paymentStatus = "paid";
+
+      const res = await fetch(`/api/v1/admin/orders/${order._id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(updatePayload),
-      })
-
-      if (response.ok) {
-        const updatedOrder = { ...order, orderStatus: status }
-        if (status === "delivered") {
-          updatedOrder.paymentStatus = "paid"
-          setPaymentStatus("paid")
-        }
-        setOrder(updatedOrder)
-        alert("Order status updated successfully!")
-      } else {
-        alert("Failed to update order status")
-        setStatus(order.orderStatus)
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        showToast("error", "Failed to update order status.");
+        setStatus(order.orderStatus || "pending");
+        return;
       }
-    } catch (error) {
-      console.error("Failed to update order status:", error)
-      alert("Error updating order status")
-      setStatus(order.orderStatus)
+      setOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              orderStatus: status,
+              ...(status === "delivered" ? { paymentStatus: "paid" } : {}),
+            }
+          : prev
+      );
+      if (status === "delivered") setPaymentStatus("paid");
+      showToast("success", "Order status updated.");
+    } catch {
+      showToast("error", "Error updating order status.");
     } finally {
-      setIsUpdating(false)
+      setIsSavingStatus(false);
     }
-  }
+  };
 
-  const handlePaymentStatusUpdate = async () => {
-    if (!order) return
-    
-    setIsUpdatingPayment(true)
+  const handlePaymentUpdate = async () => {
+    if (!order) return;
+    setIsSavingPayment(true);
     try {
-      const response = await fetch(`/api/v1/admin/orders/${order._id}`, {
+      const res = await fetch(`/api/v1/admin/orders/${order._id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ paymentStatus }),
-      })
-
-      if (response.ok) {
-        setOrder({ ...order, paymentStatus })
-        alert("Payment status updated successfully!")
-      } else {
-        alert("Failed to update payment status")
-        setPaymentStatus(order.paymentStatus)
+      });
+      if (!res.ok) {
+        showToast("error", "Failed to update payment status.");
+        setPaymentStatus(order.paymentStatus || "pending");
+        return;
       }
-    } catch (error) {
-      console.error("Failed to update payment status:", error)
-      alert("Error updating payment status")
-      setPaymentStatus(order.paymentStatus)
+      setOrder((prev) => (prev ? { ...prev, paymentStatus } : prev));
+      showToast("success", "Payment status updated.");
+    } catch {
+      showToast("error", "Error updating payment status.");
     } finally {
-      setIsUpdatingPayment(false)
+      setIsSavingPayment(false);
     }
-  }
+  };
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
+  const formatDate = (dateStr: string) =>
+    new Date(dateStr).toLocaleString("en-IN", {
       day: "numeric",
-    })
-  }
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      <div className="flex min-h-[400px] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-[#009fe3]" />
       </div>
-    )
+    );
   }
 
   if (!order) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[400px]">
-        <Package className="h-16 w-16 text-muted-foreground mb-4" />
-        <h2 className="text-2xl font-semibold mb-2">Order Not Found</h2>
-        <p className="text-muted-foreground mb-6">The order you're looking for doesn't exist.</p>
-        <Button onClick={() => router.push("/v1/admin/orders")}>
-          <ArrowLeft className="h-4 w-4 mr-2" />
+      <div className="flex min-h-[400px] flex-col items-center justify-center rounded-xl border border-[#e2e8f0] bg-white p-8 text-center">
+        <Package className="mb-3 h-12 w-12 text-[#94a3b8]" />
+        <h2 className="text-xl font-bold text-[#0f2744]">Order Not Found</h2>
+        <p className="mt-1 text-sm text-[#64748b]">
+          We couldn&apos;t find order <span className="font-mono">{orderId}</span>.
+        </p>
+        <Button
+          onClick={() => router.push("/v1/admin/orders")}
+          className="mt-5 bg-[#0f2744] text-white hover:bg-[#1e3a5f]"
+        >
+          <ArrowLeft className="mr-2 h-4 w-4" />
           Back to Orders
         </Button>
       </div>
-    )
+    );
   }
 
+  const isLegacyManual =
+    order.paymentMethod === "manual_upi" || order.paymentMethod === "manual_qr";
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => router.push("/v1/admin/orders")}>
+    <div className="space-y-6 print:space-y-4">
+      {/* Top Action Bar (hidden on print) */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between print:hidden">
+        <div className="flex items-center gap-3">
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => router.push("/v1/admin/orders")}
+            className="h-9 w-9 border-[#e2e8f0] bg-white text-[#0f2744]"
+          >
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div>
-            <div className="flex items-center gap-3">
-              <h1 className="font-serif text-2xl sm:text-3xl font-medium">Order {order.orderId}</h1>
-              <Badge variant="outline" className={`${statusColors[order.orderStatus]}`}>
-                {order.orderStatus}
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-2xl font-bold text-[#0f2744] tabular-nums">
+                Order {order.orderId}
+              </h2>
+              <Badge
+                variant="outline"
+                className={`capitalize text-[11px] font-semibold ${
+                  statusColors[order.orderStatus || "pending"] || statusColors.pending
+                }`}
+              >
+                {order.orderStatus || "pending"}
               </Badge>
             </div>
-            <p className="text-sm text-muted-foreground mt-1">{formatDate(order.createdAt)}</p>
+            <p className="text-xs text-[#64748b] tabular-nums">
+              Placed {formatDate(order.createdAt)}
+            </p>
           </div>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm">
-            <Download className="h-4 w-4 mr-2" />
-            Invoice
+
+        <div className="flex flex-wrap items-center gap-2">
+          {feedback && (
+            <div
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                feedback.type === "success"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : "border-red-200 bg-red-50 text-red-700"
+              }`}
+            >
+              {feedback.type === "success" ? (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              ) : (
+                <AlertCircle className="h-3.5 w-3.5" />
+              )}
+              {feedback.text}
+            </div>
+          )}
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="border-[#e2e8f0] bg-white text-[#0f2744]"
+          >
+            <Link href={`/profile/orders/${order.orderId}/invoice`} target="_blank">
+              <FileText className="mr-1.5 h-4 w-4" />
+              Invoice
+            </Link>
           </Button>
-          <Button variant="outline" size="sm">
-            <Printer className="h-4 w-4 mr-2" />
-            Print
+          <Button
+            size="sm"
+            onClick={() => window.print()}
+            className="bg-[#009fe3] font-semibold text-white hover:bg-[#0284c7]"
+          >
+            <Printer className="mr-1.5 h-4 w-4" />
+            Print Sheet
           </Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Content */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Order Items */}
-          <Card className="border-none shadow-sm">
-            <CardHeader className="border-b">
-              <div className="flex items-center gap-2">
-                <Package className="h-5 w-5 text-muted-foreground" />
-                <CardTitle className="text-lg">Order Items ({order.items.length})</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="p-6">
-              <div className="space-y-4">
-                {order.items.map((item, index) => (
-                  <div key={index} className="flex gap-4 pb-4 border-b border-border last:border-0 last:pb-0">
-                    <div className="flex flex-col gap-2">
-                      {/* New format: viewDesigns (numbered views) */}
-                      {item.viewDesigns && Object.keys(item.viewDesigns).length > 0 ? (
-                        Object.entries(item.viewDesigns).map(([viewIndex, design]: [string, any]) => (
-                            <div key={viewIndex} className="relative">
-                              <img
-                                src={design?.fileUrl || "/placeholder.svg"}
-                                alt={`View ${parseInt(viewIndex) + 1} design`}
-                                className="w-20 h-20 rounded-lg object-cover border"
-                                onError={(e) => {
-                                  e.currentTarget.src = "/placeholder.svg"
-                                }}
-                              />
-                              <span className="absolute bottom-1 right-1 bg-black/80 text-white text-[9px] px-1.5 py-0.5 rounded">
-                                View {parseInt(viewIndex) + 1}
+      {/* Print-only Sheet Header */}
+      <div className="hidden print:flex items-center justify-between border-b-2 border-[#0f2744] pb-3">
+        <div>
+          <h1 className="text-xl font-bold text-[#0f2744]">
+            PrintWibe — Workshop Print Sheet
+          </h1>
+          <p className="text-xs text-[#475569]">
+            Order #{order.orderId} · Placed {formatDate(order.createdAt)}
+          </p>
+        </div>
+        <div className="text-right text-xs text-[#475569]">
+          <p className="font-semibold text-[#0f2744] uppercase">
+            Status: {order.orderStatus || "pending"}
+          </p>
+          <p className="tabular-nums">
+            Total: {formatInr(order.total || 0)} ({formatPaymentMethod(order.paymentMethod)})
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 print:block print:space-y-4">
+        {/* Main Print-Sheet Column */}
+        <div className="space-y-5 lg:col-span-8">
+          {(order.items || []).map((item, idx) => {
+            const assets = extractItemAssets(item);
+            const notes = getItemNotes(item);
+            const variantEntries = getVariantEntries(item);
+            const placement = item.customizationData?.placement;
+
+            return (
+              <div
+                key={idx}
+                className="overflow-hidden rounded-xl border border-[#e2e8f0] bg-white shadow-sm print:shadow-none print:break-inside-avoid"
+              >
+                {/* Item Header */}
+                <div className="flex flex-col gap-3 border-b border-[#e2e8f0] bg-[#f8fafc] px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    {item.productImage ? (
+                      <img
+                        src={item.productImage}
+                        alt={item.name || "Product"}
+                        className="h-16 w-16 shrink-0 rounded-lg border border-[#e2e8f0] bg-white object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-[#e2e8f0] bg-white text-[#94a3b8]">
+                        <Package className="h-6 w-6" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-bold text-[#0f2744]">
+                          {item.name || "Product"}
+                        </h3>
+                        {item.isCustomized && !item.buyPlain && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#e0f2fe] px-2.5 py-0.5 text-[11px] font-semibold text-[#0369a1]">
+                            <Palette className="h-3 w-3" />
+                            Custom Print
+                          </span>
+                        )}
+                        {item.buyPlain && (
+                          <span className="rounded-full bg-[#f1f5f9] px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]">
+                            Plain (No Print)
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Variant Attributes & SKU */}
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {variantEntries.map(([k, v]) => (
+                          <span
+                            key={k}
+                            className="inline-flex items-center rounded-md border border-[#e2e8f0] bg-white px-2 py-0.5 text-xs text-[#0f172a]"
+                          >
+                            <span className="mr-1 capitalize text-[#64748b]">{k}:</span>
+                            <span className="font-semibold">{v}</span>
+                          </span>
+                        ))}
+                        {item.variant?.sku && (
+                          <span className="inline-flex items-center rounded-md border border-[#cbd5e1] bg-[#f1f5f9] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0f2744]">
+                            SKU: {item.variant.sku}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-left sm:text-right shrink-0">
+                    <div className="text-sm font-bold text-[#0f2744] tabular-nums">
+                      Qty: {item.quantity}
+                    </div>
+                    <div className="text-sm font-semibold text-[#0369a1] tabular-nums">
+                      {formatInr(item.itemTotal ?? (item.unitPrice || 0) * item.quantity)}
+                    </div>
+                    {(item.customizationFee || 0) > 0 && (
+                      <div className="text-[11px] text-[#64748b] tabular-nums">
+                        incl. {formatInr(item.customizationFee!)} custom fee
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Artwork & Printing Notes Body */}
+                <div className="p-5 space-y-4">
+                  {(placement || notes) && (
+                    <div className="rounded-lg border border-[#bae6fd] bg-[#f0f9ff] p-3.5 text-sm text-[#0f2744] space-y-1">
+                      {placement && (
+                        <p className="text-xs font-semibold uppercase tracking-wider text-[#0369a1]">
+                          Placement: {placement}
+                        </p>
+                      )}
+                      {notes && (
+                        <p className="whitespace-pre-line">
+                          <span className="font-semibold">Printing Notes:</span> {notes}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {assets.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      {assets.map((asset, assetIdx) => {
+                        const pdf = isPdfUpload({
+                          contentType: asset.contentType,
+                          filename: asset.filename,
+                        });
+                        return (
+                          <div
+                            key={assetIdx}
+                            className="flex flex-col justify-between gap-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`text-xs font-semibold ${
+                                  asset.isMockup ? "text-[#0369a1]" : "text-[#0f2744]"
+                                }`}
+                              >
+                                {asset.label}
                               </span>
-                            </div>
-                          ))
-                      ) : null}
-                      
-                      {/* Legacy format: customDesigns (front/back/wraparound/preview) */}
-                      {!item.viewDesigns && item.customDesigns?.front && (
-                        <div className="relative">
-                          <img
-                            src={item.customDesigns.front.fileUrl || "/placeholder.svg"}
-                            alt="Front design"
-                            className="w-20 h-20 rounded-lg object-cover border"
-                          />
-                          <span className="absolute bottom-1 right-1 bg-black/80 text-white text-[9px] px-1.5 py-0.5 rounded">
-                            Front
-                          </span>
-                        </div>
-                      )}
-                      {!item.viewDesigns && item.customDesigns?.back && (
-                        <div className="relative">
-                          <img
-                            src={item.customDesigns.back.fileUrl || "/placeholder.svg"}
-                            alt="Back design"
-                            className="w-20 h-20 rounded-lg object-cover border"
-                          />
-                          <span className="absolute bottom-1 right-1 bg-black/80 text-white text-[9px] px-1.5 py-0.5 rounded">
-                            Back
-                          </span>
-                        </div>
-                      )}
-                      {!item.viewDesigns && item.customDesigns?.wraparound && (
-                        <div className="relative">
-                          <img
-                            src={item.customDesigns.wraparound.fileUrl || "/placeholder.svg"}
-                            alt="Wraparound design"
-                            className="w-20 h-20 rounded-lg object-cover border"
-                          />
-                          <span className="absolute bottom-1 right-1 bg-black/80 text-white text-[9px] px-1.5 py-0.5 rounded">
-                            Wrap
-                          </span>
-                        </div>
-                      )}
-                      {!item.viewDesigns && item.customDesigns?.preview && (
-                        <div className="relative">
-                          <img
-                            src={item.customDesigns.preview.fileUrl || "/placeholder.svg"}
-                            alt="Preview/Mockup"
-                            className="w-20 h-20 rounded-lg object-cover border"
-                          />
-                          <span className="absolute bottom-1 right-1 bg-black/80 text-white text-[9px] px-1.5 py-0.5 rounded">
-                            Mock
-                          </span>
-                        </div>
-                      )}
-                      
-                      {/* Legacy support: single customDesign */}
-                      {!item.viewDesigns && !item.customDesigns && item.customDesign && (
-                        <img
-                          src={item.customDesign.fileUrl || "/placeholder.svg"}
-                          alt={item.name}
-                          className="w-20 h-20 rounded-lg object-cover border"
-                        />
-                      )}
-                      
-                      {/* Show product image if no custom designs */}
-                      {!item.viewDesigns && !item.customDesigns && !item.customDesign && item.productImage && (
-                        <img
-                          src={item.productImage}
-                          alt={item.name}
-                          className="w-20 h-20 rounded-lg object-cover border"
-                        />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="font-semibold text-sm">{item.name || "Product"}</div>
-                      <div className="text-sm text-muted-foreground mt-1">
-                        Size: {item.variant.size} • Color: {item.variant.color}
-                      </div>
-                      {item.isCustomized && (
-                        <Badge variant="secondary" className="mt-2 text-xs bg-orange-100 text-orange-800 border-orange-200">
-                          ⚡ Customized
-                        </Badge>
-                      )}
-                      {/* New format: customizationNotes */}
-                      {item.customizationNotes && (
-                        <div className="mt-2 p-2 bg-muted/50 rounded-lg text-xs">
-                          <span className="font-medium">Notes:</span> {item.customizationNotes}
-                        </div>
-                      )}
-                      {/* Legacy format: customDesigns.notes */}
-                      {!item.customizationNotes && item.customDesigns?.notes && (
-                        <div className="mt-2 p-2 bg-muted/50 rounded-lg text-xs">
-                          <span className="font-medium">Notes:</span> {item.customDesigns.notes}
-                        </div>
-                      )}
-                      {item.customizationFee > 0 && (
-                        <div className="text-xs text-muted-foreground mt-1">
-                          + Customization: {currencySymbol}{item.customizationFee.toFixed(2)}
-                        </div>
-                      )}
-                    </div>
-                    <div className="text-right">
-                      <div className="text-sm text-muted-foreground mb-1">Qty: {item.quantity}</div>
-                      <div className="font-bold text-sm">{currencySymbol}{item.itemTotal.toFixed(2)}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Customization Details - Show if any item is customized */}
-          {order.items.some(item => item.isCustomized) && (
-            <Card className="border-none shadow-sm">
-              <CardHeader className="border-b">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Package className="h-5 w-5 text-orange-600" />
-                    <CardTitle className="text-lg">Customization Details</CardTitle>
-                  </div>
-                  <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200">
-                    {order.items.filter(item => item.isCustomized).length} Item{order.items.filter(item => item.isCustomized).length > 1 ? 's' : ''}
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent className="p-6">
-                <div className="space-y-6">
-                  {order.items.filter(item => item.isCustomized).map((item, index) => (
-                    <div key={index} className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <h4 className="font-semibold">{item.name}</h4>
-                        <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200">
-                          Custom Design
-                        </Badge>
-                      </div>
-
-                      {/* User Notes - New Format */}
-                      {item.customizationNotes && (
-                        <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                          <div className="text-xs font-semibold text-blue-900 mb-1">Customer Instructions:</div>
-                          <p className="text-sm text-blue-800">{item.customizationNotes}</p>
-                        </div>
-                      )}
-                      
-                      {/* User Notes - Legacy Format */}
-                      {!item.customizationNotes && item.customDesigns?.notes && (
-                        <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                          <div className="text-xs font-semibold text-blue-900 mb-1">Customer Instructions:</div>
-                          <p className="text-sm text-blue-800">{item.customDesigns.notes}</p>
-                        </div>
-                      )}
-
-                      {/* New Format: viewDesigns */}
-                      {item.viewDesigns && Object.keys(item.viewDesigns).length > 0 && (
-                        <div className="space-y-4">
-                          {Object.entries(item.viewDesigns).map(([viewIndex, design]: [string, any]) => {
-                            const productImage = item.productImage // Use the enriched product image
-                            
-                            return (
-                            <div key={viewIndex} className="border rounded-lg p-4 space-y-4 bg-white">
-                              <div className="flex items-center justify-between pb-3 border-b">
-                                <div className="flex items-center gap-2">
-                                  <Badge variant="secondary" className="text-sm">
-                                    View {parseInt(viewIndex) + 1}
-                                  </Badge>
-                                  <span className="text-sm font-medium">Design</span>
-                                </div>
-                                <span className="text-xs text-muted-foreground">{design.fileName}</span>
-                              </div>
-                              
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {/* Positioned Preview - Show design on product */}
-                                {design.customPosition && productImage && (
-                                  <div className="space-y-2">
-                                    <div className="flex items-center justify-between">
-                                      <span className="text-xs font-medium text-blue-700">Positioned Preview</span>
-                                      <Button
-                                        size="sm"
-                                        variant="outline"
-                                        onClick={async () => {
-                                          try {
-                                            const canvas = document.createElement('canvas')
-                                            const ctx = canvas.getContext('2d')
-                                            if (!ctx) return
-
-                                            canvas.width = 1000
-                                            canvas.height = 1000
-
-                                            // Load and draw product image
-                                            const productImg = new window.Image()
-                                            productImg.crossOrigin = 'anonymous'
-                                            await new Promise((resolve, reject) => {
-                                              productImg.onload = resolve
-                                              productImg.onerror = reject
-                                              productImg.src = productImage
-                                            })
-                                            ctx.drawImage(productImg, 0, 0, canvas.width, canvas.height)
-
-                                            // Load and draw design overlay
-                                            const designImg = new window.Image()
-                                            designImg.crossOrigin = 'anonymous'
-                                            await new Promise((resolve, reject) => {
-                                              designImg.onload = resolve
-                                              designImg.onerror = reject
-                                              designImg.src = design.fileUrl
-                                            })
-
-                                            const x = (design.customPosition.x / 100) * canvas.width
-                                            const y = (design.customPosition.y / 100) * canvas.height
-                                            const width = (design.customPosition.width / 100) * canvas.width
-                                            const height = (design.customPosition.height / 100) * canvas.height
-
-                                            ctx.save()
-                                            ctx.translate(x + width / 2, y + height / 2)
-                                            ctx.rotate((design.customPosition.rotation || 0) * Math.PI / 180)
-                                            ctx.drawImage(designImg, -width / 2, -height / 2, width, height)
-                                            ctx.restore()
-
-                                            // Download
-                                            canvas.toBlob((blob) => {
-                                              if (blob) {
-                                                const url = window.URL.createObjectURL(blob)
-                                                const link = document.createElement('a')
-                                                link.href = url
-                                                link.download = `${design.fileName.replace(/\.[^.]+$/, '')}-positioned-preview.png`
-                                                document.body.appendChild(link)
-                                                link.click()
-                                                document.body.removeChild(link)
-                                                window.URL.revokeObjectURL(url)
-                                              }
-                                            })
-                                          } catch (error) {
-                                            console.error('Download failed:', error)
-                                            alert('Failed to download positioned preview. Trying direct download...')
-                                            // Fallback: download design file
-                                            const response = await fetch(design.fileUrl)
-                                            const blob = await response.blob()
-                                            const url = window.URL.createObjectURL(blob)
-                                            const link = document.createElement('a')
-                                            link.href = url
-                                            link.download = design.fileName
-                                            document.body.appendChild(link)
-                                            link.click()
-                                            document.body.removeChild(link)
-                                            window.URL.revokeObjectURL(url)
-                                          }
-                                        }}
-                                      >
-                                        <Download className="h-3 w-3 mr-1" />
-                                        Download
-                                      </Button>
-                                    </div>
-                                    <div 
-                                      className="relative aspect-square bg-gray-100 rounded-lg overflow-hidden border-2 border-blue-200 cursor-pointer hover:border-blue-400 transition-colors"
-                                      onClick={async () => {
-                                        try {
-                                          // Create composite image for preview
-                                          const canvas = document.createElement('canvas')
-                                          const ctx = canvas.getContext('2d')
-                                          if (!ctx) return
-
-                                          canvas.width = 1000
-                                          canvas.height = 1000
-
-                                          // Load product image
-                                          const productImg = new window.Image()
-                                          productImg.crossOrigin = 'anonymous'
-                                          await new Promise((resolve, reject) => {
-                                            productImg.onload = resolve
-                                            productImg.onerror = reject
-                                            productImg.src = productImage
-                                          })
-                                          ctx.drawImage(productImg, 0, 0, canvas.width, canvas.height)
-
-                                          // Load design overlay
-                                          const designImg = new window.Image()
-                                          designImg.crossOrigin = 'anonymous'
-                                          await new Promise((resolve, reject) => {
-                                            designImg.onload = resolve
-                                            designImg.onerror = reject
-                                            designImg.src = design.fileUrl
-                                          })
-
-                                          const x = (design.customPosition.x / 100) * canvas.width
-                                          const y = (design.customPosition.y / 100) * canvas.height
-                                          const width = (design.customPosition.width / 100) * canvas.width
-                                          const height = (design.customPosition.height / 100) * canvas.height
-
-                                          ctx.save()
-                                          ctx.translate(x + width / 2, y + height / 2)
-                                          ctx.rotate((design.customPosition.rotation || 0) * Math.PI / 180)
-                                          ctx.drawImage(designImg, -width / 2, -height / 2, width, height)
-                                          ctx.restore()
-
-                                          // Convert to data URL and show in preview
-                                          const compositeUrl = canvas.toDataURL('image/png')
-                                          setPreviewImage({
-                                            url: compositeUrl,
-                                            name: `${design.fileName.replace(/\.[^.]+$/, '')}-positioned-preview.png`,
-                                            type: `View ${parseInt(viewIndex) + 1} - Positioned Preview`
-                                          })
-                                        } catch (error) {
-                                          console.error('Preview failed:', error)
-                                          // Fallback to original design
-                                          setPreviewImage({
-                                            url: design.fileUrl,
-                                            name: design.fileName,
-                                            type: `View ${parseInt(viewIndex) + 1} - Design`
-                                          })
-                                        }
-                                      }}
-                                    >
-                                      <div className="text-xs bg-blue-100 text-blue-800 px-2 py-1 absolute top-0 left-0 z-10 rounded-br">
-                                        Click to enlarge
-                                      </div>
-                                      {/* Product image as background */}
-                                      <img
-                                        src={productImage}
-                                        alt="Product"
-                                        className="absolute inset-0 w-full h-full object-contain"
-                                      />
-                                      {/* Design overlay */}
-                                      <img
-                                        src={design.fileUrl}
-                                        alt={`View ${parseInt(viewIndex) + 1} design`}
-                                        className="absolute object-contain"
-                                        style={{
-                                          left: `${design.customPosition.x}%`,
-                                          top: `${design.customPosition.y}%`,
-                                          width: `${design.customPosition.width}%`,
-                                          height: `${design.customPosition.height}%`,
-                                          transform: `rotate(${design.customPosition.rotation || 0}deg)`,
-                                          transformOrigin: 'center',
-                                        }}
-                                      />
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">
-                                      Position: {design.customPosition.width.toFixed(0)}% × {design.customPosition.height.toFixed(0)}%
-                                      {design.customPosition.rotation !== 0 && ` • ${design.customPosition.rotation}°`}
-                                    </div>
-                                  </div>
-                                )}
-                              
-                                {/* Raw Design File */}
-                                <div className="space-y-2">
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-xs font-medium text-gray-700">Raw Design File</span>
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      onClick={async () => {
-                                        try {
-                                          const response = await fetch(design.fileUrl)
-                                          const blob = await response.blob()
-                                          const url = window.URL.createObjectURL(blob)
-                                          const link = document.createElement('a')
-                                          link.href = url
-                                          link.download = design.fileName || `view-${parseInt(viewIndex) + 1}-design.png`
-                                          document.body.appendChild(link)
-                                          link.click()
-                                          document.body.removeChild(link)
-                                          window.URL.revokeObjectURL(url)
-                                        } catch (error) {
-                                          console.error('Download failed:', error)
-                                        }
-                                      }}
-                                    >
-                                      <Download className="h-3 w-3 mr-1" />
-                                      Download
-                                    </Button>
-                                  </div>
-                                  <div 
-                                    className="relative aspect-square bg-gray-100 rounded-lg overflow-hidden cursor-pointer hover:border-2 hover:border-gray-400 transition-all"
-                                    onClick={() => setPreviewImage({
-                                      url: design.fileUrl,
-                                      name: design.fileName,
-                                      type: `View ${parseInt(viewIndex) + 1} - Raw Design`
-                                    })}
-                                  >
-                                    <div className="text-xs bg-gray-200 text-gray-700 px-2 py-1 absolute top-0 left-0 z-10 rounded-br">
-                                      Click to enlarge
-                                    </div>
-                                    <img
-                                      src={design.fileUrl}
-                                      alt={`View ${parseInt(viewIndex) + 1} design`}
-                                      className="w-full h-full object-contain"
-                                    />
-                                  </div>
-                                  <p className="text-xs text-muted-foreground">{design.fileName}</p>
-                                </div>
+                              <div className="flex items-center gap-1.5 print:hidden">
+                                <a
+                                  href={asset.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#e2e8f0] bg-white px-2 text-[11px] font-medium text-[#475569] hover:text-[#0f2744]"
+                                  title="Open full size"
+                                >
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                                <a
+                                  href={asset.url}
+                                  download={asset.filename}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex h-7 items-center gap-1 rounded bg-[#0f2744] px-2.5 text-[11px] font-semibold text-white hover:bg-[#1e3a5f]"
+                                >
+                                  <Download className="h-3 w-3" />
+                                  Download
+                                </a>
                               </div>
                             </div>
-                          )})}
-                        </div>
-                      )}
 
-                      {/* Legacy Format: customDesigns (front/back/wraparound/preview) */}
-                      {!item.viewDesigns && item.customDesigns && (
-                        <>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {/* Front Design */}
-                        {item.customDesigns?.front && (
-                          <div className="border rounded-lg p-4 space-y-3">
-                            <div className="flex items-center justify-between">
-                              <span className="text-sm font-medium">Front Design</span>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={async () => {
-                                  try {
-                                    const response = await fetch(item.customDesigns!.front!.fileUrl)
-                                    const blob = await response.blob()
-                                    const url = window.URL.createObjectURL(blob)
-                                    const link = document.createElement('a')
-                                    link.href = url
-                                    link.download = item.customDesigns!.front!.fileName || 'front-design.png'
-                                    document.body.appendChild(link)
-                                    link.click()
-                                    document.body.removeChild(link)
-                                    window.URL.revokeObjectURL(url)
-                                  } catch (error) {
-                                    console.error('Download failed:', error)
-                                  }
-                                }}
-                              >
-                                <Download className="h-3 w-3 mr-1" />
-                                Download
-                              </Button>
+                            <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-md border border-[#e2e8f0] bg-white">
+                              {pdf ? (
+                                <div className="flex flex-col items-center gap-2 p-4 text-center">
+                                  <FileText className="h-10 w-10 text-[#0369a1]" />
+                                  <p className="text-xs font-semibold text-[#0f2744]">
+                                    PDF Artwork File
+                                  </p>
+                                  <p className="max-w-[200px] truncate text-[11px] text-[#64748b]">
+                                    {asset.filename}
+                                  </p>
+                                </div>
+                              ) : (
+                                <img
+                                  src={asset.url}
+                                  alt={asset.filename}
+                                  className="h-full w-full object-contain"
+                                />
+                              )}
                             </div>
-                            <div 
-                              className="relative aspect-square bg-gray-100 rounded-lg overflow-hidden cursor-pointer hover:border-2 hover:border-gray-400 transition-all"
-                              onClick={() => setPreviewImage({
-                                url: item.customDesigns!.front!.fileUrl,
-                                name: item.customDesigns!.front!.fileName,
-                                type: 'Front Design'
-                              })}
-                            >
-                              <img
-                                src={item.customDesigns.front.fileUrl}
-                                alt="Front design"
-                                className="w-full h-full object-contain"
-                              />
+
+                            <div className="text-[11px] text-[#64748b] space-y-0.5">
+                              <p className="truncate font-medium text-[#334155]">
+                                {asset.filename}
+                              </p>
+                              {asset.positionText && (
+                                <p className="tabular-nums">Placement: {asset.positionText}</p>
+                              )}
                             </div>
-                            <p className="text-xs text-muted-foreground">{item.customDesigns.front.fileName}</p>
                           </div>
-                        )}
-
-                        {/* Back Design */}
-                        {item.customDesigns?.back && (
-                          <div className="border rounded-lg p-4 space-y-3">
-                            <div className="flex items-center justify-between">
-                              <span className="text-sm font-medium">Back Design</span>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={async () => {
-                                  try {
-                                    const response = await fetch(item.customDesigns!.back!.fileUrl)
-                                    const blob = await response.blob()
-                                    const url = window.URL.createObjectURL(blob)
-                                    const link = document.createElement('a')
-                                    link.href = url
-                                    link.download = item.customDesigns!.back!.fileName || 'back-design.png'
-                                    document.body.appendChild(link)
-                                    link.click()
-                                    document.body.removeChild(link)
-                                    window.URL.revokeObjectURL(url)
-                                  } catch (error) {
-                                    console.error('Download failed:', error)
-                                  }
-                                }}
-                              >
-                                <Download className="h-3 w-3 mr-1" />
-                                Download
-                              </Button>
-                            </div>
-                            <div 
-                              className="relative aspect-square bg-gray-100 rounded-lg overflow-hidden cursor-pointer hover:border-2 hover:border-gray-400 transition-all"
-                              onClick={() => setPreviewImage({
-                                url: item.customDesigns!.back!.fileUrl,
-                                name: item.customDesigns!.back!.fileName,
-                                type: 'Back Design'
-                              })}
-                            >
-                              <img
-                                src={item.customDesigns.back.fileUrl}
-                                alt="Back design"
-                                className="w-full h-full object-contain"
-                              />
-                            </div>
-                            <p className="text-xs text-muted-foreground">{item.customDesigns.back.fileName}</p>
-                          </div>
-                        )}
-
-                        {/* Wraparound Design */}
-                        {item.customDesigns?.wraparound && (
-                          <div className="border rounded-lg p-4 space-y-3 md:col-span-2">
-                            <div className="flex items-center justify-between">
-                              <span className="text-sm font-medium">Wraparound Design</span>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={async () => {
-                                  try {
-                                    const response = await fetch(item.customDesigns!.wraparound!.fileUrl)
-                                    const blob = await response.blob()
-                                    const url = window.URL.createObjectURL(blob)
-                                    const link = document.createElement('a')
-                                    link.href = url
-                                    link.download = item.customDesigns!.wraparound!.fileName || 'wraparound-design.png'
-                                    document.body.appendChild(link)
-                                    link.click()
-                                    document.body.removeChild(link)
-                                    window.URL.revokeObjectURL(url)
-                                  } catch (error) {
-                                    console.error('Download failed:', error)
-                                  }
-                                }}
-                              >
-                                <Download className="h-3 w-3 mr-1" />
-                                Download
-                              </Button>
-                            </div>
-                            <div 
-                              className="relative aspect-video bg-gray-100 rounded-lg overflow-hidden cursor-pointer hover:border-2 hover:border-gray-400 transition-all"
-                              onClick={() => setPreviewImage({
-                                url: item.customDesigns!.wraparound!.fileUrl,
-                                name: item.customDesigns!.wraparound!.fileName,
-                                type: 'Wraparound Design'
-                              })}
-                            >
-                              <img
-                                src={item.customDesigns.wraparound.fileUrl}
-                                alt="Wraparound design"
-                                className="w-full h-full object-contain"
-                              />
-                            </div>
-                            <p className="text-xs text-muted-foreground">{item.customDesigns.wraparound.fileName}</p>
-                          </div>
-                        )}
-
-                        {/* Preview/Mockup */}
-                        {item.customDesigns?.preview && (
-                          <div className="border rounded-lg p-4 space-y-3 md:col-span-2">
-                            <div className="flex items-center justify-between">
-                              <span className="text-sm font-medium">Customer Mockup Preview</span>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={async () => {
-                                  try {
-                                    const response = await fetch(item.customDesigns!.preview!.fileUrl)
-                                    const blob = await response.blob()
-                                    const url = window.URL.createObjectURL(blob)
-                                    const link = document.createElement('a')
-                                    link.href = url
-                                    link.download = item.customDesigns!.preview!.fileName || 'preview-mockup.png'
-                                    document.body.appendChild(link)
-                                    link.click()
-                                    document.body.removeChild(link)
-                                    window.URL.revokeObjectURL(url)
-                                  } catch (error) {
-                                    console.error('Download failed:', error)
-                                  }
-                                }}
-                              >
-                                <Download className="h-3 w-3 mr-1" />
-                                Download
-                              </Button>
-                            </div>
-                            <div 
-                              className="relative aspect-video bg-gray-100 rounded-lg overflow-hidden cursor-pointer hover:border-2 hover:border-gray-400 transition-all"
-                              onClick={() => setPreviewImage({
-                                url: item.customDesigns!.preview!.fileUrl,
-                                name: item.customDesigns!.preview!.fileName,
-                                type: 'Customer Mockup Preview'
-                              })}
-                            >
-                              <img
-                                src={item.customDesigns.preview.fileUrl}
-                                alt="Preview mockup"
-                                className="w-full h-full object-contain"
-                              />
-                            </div>
-                            <p className="text-xs text-muted-foreground">{item.customDesigns.preview.fileName}</p>
-                          </div>
-                        )}
-                      </div>
-                        </>
-                      )}
-
-                      {index < order.items.filter(i => i.isCustomized).length - 1 && (
-                        <Separator className="my-6" />
-                      )}
+                        );
+                      })}
                     </div>
-                  ))}
+                  ) : item.isCustomized && !item.buyPlain ? (
+                    <p className="text-xs text-[#64748b]">
+                      No downloadable design files attached to this line item.
+                    </p>
+                  ) : null}
                 </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Payment Details */}
-          <Card className="border-none shadow-sm">
-            <CardHeader className="border-b">
-              <div className="flex items-center gap-2">
-                <CreditCard className="h-5 w-5 text-muted-foreground" />
-                <CardTitle className="text-lg">Payment Information</CardTitle>
               </div>
-            </CardHeader>
-            <CardContent className="p-6 space-y-3">
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Payment Method</span>
-                <span className="font-medium capitalize">
-                  {order.paymentMethod === "manual_upi" ? "UPI (Manual)" : 
-                   order.paymentMethod === "manual_qr" ? "QR Code (Manual)" : 
-                   order.paymentMethod}
+            );
+          })}
+
+          {/* Order Totals */}
+          <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-sm print:shadow-none">
+            <h3 className="mb-3 text-sm font-bold text-[#0f2744]">
+              Order Summary (GST-inclusive)
+            </h3>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between text-[#475569]">
+                <span>Subtotal</span>
+                <span className="tabular-nums font-medium text-[#0f172a]">
+                  {formatInr(order.subtotal ?? 0)}
                 </span>
               </div>
-              <Separator />
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Payment Status</span>
-                <Badge variant="outline" className={`${paymentStatusColors[order.paymentStatus]}`}>
-                  {order.paymentStatus}
-                </Badge>
+              <div className="flex justify-between text-[#475569]">
+                <span>Shipping</span>
+                <span className="tabular-nums font-medium text-[#0f172a]">
+                  {(order.shipping ?? 0) === 0 ? "Free" : formatInr(order.shipping ?? 0)}
+                </span>
               </div>
-              {order.razorpayPaymentId && (
-                <>
-                  <Separator />
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Transaction ID</span>
-                    <span className="font-mono text-xs bg-muted px-2 py-1 rounded">{order.razorpayPaymentId}</span>
-                  </div>
-                </>
-              )}
-              {order.manualPaymentDetails && (
-                <>
-                  <Separator />
-                  <div className="space-y-3 bg-orange-50 dark:bg-orange-950/20 p-4 rounded-lg">
-                    <div className="flex items-center gap-2 mb-2">
-                      <div className="h-2 w-2 rounded-full bg-orange-500"></div>
-                      <span className="text-sm font-semibold">Manual Payment Proof</span>
-                    </div>
-                    {order.manualPaymentDetails.transactionId && (
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Transaction ID</span>
-                        <span className="font-mono text-xs bg-muted px-2 py-1 rounded">
-                          {order.manualPaymentDetails.transactionId}
-                        </span>
-                      </div>
-                    )}
-                    {order.manualPaymentDetails.screenshotUrl && (
-                      <div className="space-y-2">
-                        <span className="text-xs text-muted-foreground block">Payment Screenshot</span>
-                        <div 
-                          className="relative w-full h-64 bg-gray-100 rounded-lg overflow-hidden border-2 border-orange-200 cursor-pointer hover:border-orange-400 transition-all"
-                          onClick={() => setPreviewImage({
-                            url: order.manualPaymentDetails!.screenshotUrl!,
-                            name: "payment-screenshot.png",
-                            type: "Payment Screenshot"
-                          })}
-                        >
-                          <img
-                            src={order.manualPaymentDetails.screenshotUrl}
-                            alt="Payment Screenshot"
-                            className="w-full h-full object-contain"
-                            onError={(e) => {
-                              console.error('Image load error:', order.manualPaymentDetails?.screenshotUrl)
-                              e.currentTarget.src = '/placeholder.svg'
-                            }}
-                          />
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="w-full"
-                          onClick={async (e) => {
-                            e.stopPropagation()
-                            try {
-                              const response = await fetch(order.manualPaymentDetails!.screenshotUrl!)
-                              const blob = await response.blob()
-                              const url = window.URL.createObjectURL(blob)
-                              const link = document.createElement('a')
-                              link.href = url
-                              link.download = `payment-${order.orderId}.png`
-                              document.body.appendChild(link)
-                              link.click()
-                              document.body.removeChild(link)
-                              window.URL.revokeObjectURL(url)
-                            } catch (error) {
-                              console.error('Download failed:', error)
-                            }
-                          }}
-                        >
-                          <Download className="h-4 w-4 mr-2" />
-                          Download Screenshot
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Order & Payment Status */}
-          <Card className="border-none shadow-sm">
-            <CardHeader className="border-b">
-              <CardTitle className="text-lg">Status Management</CardTitle>
-            </CardHeader>
-            <CardContent className="p-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Order Status */}
-                <div className="space-y-4">
-                  <div>
-                    <h3 className="text-sm font-semibold mb-3">Order Status</h3>
-                    <div className="text-xs text-muted-foreground mb-2">Current Status</div>
-                    <Badge variant="outline" className={`${statusColors[status]} text-xs`}>
-                      {status}
-                    </Badge>
-                  </div>
-                  <Select value={status} onValueChange={setStatus} disabled={isUpdating}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="pending">Pending</SelectItem>
-                      <SelectItem value="confirmed">Confirmed</SelectItem>
-                      <SelectItem value="processing">Processing</SelectItem>
-                      <SelectItem value="shipped">Shipped</SelectItem>
-                      <SelectItem value="delivered">Delivered</SelectItem>
-                      <SelectItem value="cancelled">Cancelled</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Button onClick={handleStatusUpdate} disabled={isUpdating || status === order.orderStatus} className="w-full">
-                    {isUpdating ? "Updating..." : "Update Status"}
-                  </Button>
+              {(order.discount ?? 0) > 0 && (
+                <div className="flex justify-between text-emerald-700">
+                  <span>
+                    Discount{order.promoCode ? ` (${order.promoCode})` : ""}
+                  </span>
+                  <span className="tabular-nums font-semibold">
+                    −{formatInr(order.discount ?? 0)}
+                  </span>
                 </div>
+              )}
+              <div className="flex justify-between border-t border-[#e2e8f0] pt-2.5 text-base font-bold text-[#0f2744]">
+                <span>Total</span>
+                <span className="tabular-nums">{formatInr(order.total ?? 0)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
 
-                {/* Payment Status */}
-                <div className="space-y-4">
-                  <div>
-                    <h3 className="text-sm font-semibold mb-3">Payment Status</h3>
-                    <div className="text-xs text-muted-foreground mb-2">Current Status</div>
-                    <Badge variant="outline" className={`${paymentStatusColors[paymentStatus]} text-xs`}>
-                      {paymentStatus}
-                    </Badge>
-                  </div>
-                  <Select value={paymentStatus} onValueChange={setPaymentStatus} disabled={isUpdatingPayment}>
-                    <SelectTrigger>
+        {/* Right Sidebar: Controls, Customer, Address, Payment */}
+        <div className="space-y-5 lg:col-span-4 print:grid print:grid-cols-2 print:gap-4 print:space-y-0">
+          {/* Status Controls (hidden on print) */}
+          <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-sm space-y-4 print:hidden">
+            <h3 className="text-sm font-bold text-[#0f2744]">Update Fulfillment</h3>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-[#475569]">
+                Order Status
+              </label>
+              <div className="flex gap-2">
+                <Select value={status} onValueChange={setStatus}>
+                  <SelectTrigger className="flex-1 border-[#e2e8f0] bg-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pending">Pending</SelectItem>
+                    <SelectItem value="confirmed">Confirmed</SelectItem>
+                    <SelectItem value="processing">Processing</SelectItem>
+                    <SelectItem value="shipped">Shipped</SelectItem>
+                    <SelectItem value="delivered">Delivered</SelectItem>
+                    <SelectItem value="cancelled">Cancelled</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button
+                  size="sm"
+                  disabled={isSavingStatus || status === order.orderStatus}
+                  onClick={() => void handleStatusUpdate()}
+                  className="bg-[#0f2744] text-white hover:bg-[#1e3a5f]"
+                >
+                  {isSavingStatus ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    "Save"
+                  )}
+                </Button>
+              </div>
+            </div>
+
+            {!isLegacyManual && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#475569]">
+                  Payment Status
+                </label>
+                <div className="flex gap-2">
+                  <Select value={paymentStatus} onValueChange={setPaymentStatus}>
+                    <SelectTrigger className="flex-1 border-[#e2e8f0] bg-white">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1068,158 +806,135 @@ export default function OrderDetailPage() {
                     </SelectContent>
                   </Select>
                   <Button
-                    onClick={handlePaymentStatusUpdate}
-                    disabled={isUpdatingPayment || paymentStatus === order.paymentStatus}
-                    className="w-full"
+                    size="sm"
+                    disabled={isSavingPayment || paymentStatus === order.paymentStatus}
+                    onClick={() => void handlePaymentUpdate()}
+                    className="bg-[#0f2744] text-white hover:bg-[#1e3a5f]"
                   >
-                    {isUpdatingPayment ? "Updating..." : "Update Payment"}
+                    {isSavingPayment ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      "Save"
+                    )}
                   </Button>
-                  {order.paymentMethod === "cod" && paymentStatus === "pending" && (
-                    <p className="text-xs text-muted-foreground bg-muted/50 p-2 rounded">
-                      COD payment will be marked as paid when order is delivered
-                    </p>
-                  )}
                 </div>
               </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Sidebar */}
-        <div className="space-y-6">
-          {/* Customer Info */}
-          <Card className="border-none shadow-sm">
-            <CardHeader className="border-b">
-              <div className="flex items-center gap-2">
-                <User className="h-5 w-5 text-muted-foreground" />
-                <CardTitle className="text-lg">Customer</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="p-6 space-y-4">
-              <div>
-                <div className="text-xs text-muted-foreground mb-1">Name</div>
-                <div className="font-medium text-sm">{order.user?.name || "N/A"}</div>
-              </div>
-              <Separator />
-              <div>
-                <div className="text-xs text-muted-foreground mb-1">Email</div>
-                <a href={`mailto:${order.user?.email}`} className="text-primary hover:underline text-sm">
-                  {order.user?.email || "N/A"}
-                </a>
-              </div>
-              {order.user?.phone && (
-                <>
-                  <Separator />
-                  <div>
-                    <div className="text-xs text-muted-foreground mb-1">Phone</div>
-                    <a href={`tel:${order.user.phone}`} className="text-primary hover:underline text-sm">
-                      {order.user.phone}
-                    </a>
-                  </div>
-                </>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Shipping Address */}
-          <Card className="border-none shadow-sm">
-            <CardHeader className="border-b">
-              <div className="flex items-center gap-2">
-                <MapPin className="h-5 w-5 text-muted-foreground" />
-                <CardTitle className="text-lg">Shipping Address</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="p-6">
-              <div className="space-y-1 text-sm">
-                <div className="font-medium">{order.shippingAddress.house}, {order.shippingAddress.street}</div>
-                <div>{order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.postalCode}</div>
-                <div>{order.shippingAddress.country}</div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Order Summary */}
-          <Card className="border-none shadow-sm">
-            <CardHeader className="border-b">
-              <CardTitle className="text-lg">Order Summary</CardTitle>
-            </CardHeader>
-            <CardContent className="p-6 space-y-3">
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Subtotal</span>
-                <span className="font-medium">{currencySymbol}{order.subtotal.toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Shipping</span>
-                <span className="font-medium">{currencySymbol}{order.shipping.toFixed(2)}</span>
-              </div>
-              {order.discount > 0 && (
-                <>
-                  <div className="flex justify-between text-sm text-green-600">
-                    <span>Discount</span>
-                    <span className="font-medium">-{currencySymbol}{order.discount.toFixed(2)}</span>
-                  </div>
-                  {order.promoCode && (
-                    <div className="text-xs text-muted-foreground bg-green-50 p-2 rounded">
-                      Promo: <span className="font-medium text-green-700">{order.promoCode}</span>
-                    </div>
-                  )}
-                </>
-              )}
-              <Separator />
-              <div className="flex justify-between text-base font-bold">
-                <span>Total</span>
-                <span>{currencySymbol}{order.total.toFixed(2)}</span>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      {/* Image Preview Dialog */}
-      <Dialog open={!!previewImage} onOpenChange={() => setPreviewImage(null)}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center justify-between">
-              <span>{previewImage?.type}</span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={async () => {
-                  if (previewImage) {
-                    try {
-                      const response = await fetch(previewImage.url)
-                      const blob = await response.blob()
-                      const url = window.URL.createObjectURL(blob)
-                      const link = document.createElement('a')
-                      link.href = url
-                      link.download = previewImage.name || 'design.png'
-                      document.body.appendChild(link)
-                      link.click()
-                      document.body.removeChild(link)
-                      window.URL.revokeObjectURL(url)
-                    } catch (error) {
-                      console.error('Download failed:', error)
-                    }
-                  }
-                }}
-              >
-                <Download className="h-4 w-4 mr-2" />
-                Download
-              </Button>
-            </DialogTitle>
-          </DialogHeader>
-          <div className="relative w-full aspect-square bg-gray-100 rounded-lg overflow-hidden">
-            {previewImage && (
-              <img
-                src={previewImage.url}
-                alt={previewImage.name}
-                className="w-full h-full object-contain"
-              />
             )}
           </div>
-          <p className="text-sm text-muted-foreground text-center">{previewImage?.name}</p>
-        </DialogContent>
-      </Dialog>
+
+          {/* Customer */}
+          <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-sm print:shadow-none">
+            <div className="mb-3 flex items-center gap-2 text-sm font-bold text-[#0f2744]">
+              <User className="h-4 w-4 text-[#0369a1]" />
+              Customer
+            </div>
+            <div className="space-y-1 text-sm text-[#334155]">
+              <p className="font-semibold text-[#0f172a]">
+                {order.user?.name || "Customer"}
+              </p>
+              {order.user?.email && <p className="text-xs">{order.user.email}</p>}
+              {order.user?.phone && (
+                <p className="text-xs tabular-nums">{order.user.phone}</p>
+              )}
+            </div>
+          </div>
+
+          {/* Shipping Address */}
+          <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-sm print:shadow-none">
+            <div className="mb-3 flex items-center gap-2 text-sm font-bold text-[#0f2744]">
+              <MapPin className="h-4 w-4 text-[#0369a1]" />
+              Shipping Address
+            </div>
+            {order.shippingAddress ? (
+              <div className="space-y-0.5 text-sm text-[#334155]">
+                <p>
+                  {order.shippingAddress.house}
+                  {order.shippingAddress.street
+                    ? `, ${order.shippingAddress.street}`
+                    : ""}
+                </p>
+                <p>
+                  {[
+                    order.shippingAddress.city,
+                    order.shippingAddress.state,
+                    order.shippingAddress.postalCode,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </p>
+                <p>{order.shippingAddress.country || "India"}</p>
+              </div>
+            ) : (
+              <p className="text-xs text-[#64748b]">No shipping address recorded.</p>
+            )}
+          </div>
+
+          {/* Payment Details (including read-only Legacy manual_upi / manual_qr) */}
+          <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-sm print:shadow-none">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#0f2744]">
+                <CreditCard className="h-4 w-4 text-[#0369a1]" />
+                Payment
+              </div>
+              <Badge
+                variant="outline"
+                className={`capitalize text-[11px] font-semibold ${
+                  paymentStatusColors[order.paymentStatus || "pending"] ||
+                  paymentStatusColors.pending
+                }`}
+              >
+                {order.paymentStatus || "pending"}
+              </Badge>
+            </div>
+
+            <div className="space-y-2 text-sm text-[#334155]">
+              <p>
+                Method:{" "}
+                <span className="font-semibold text-[#0f172a]">
+                  {formatPaymentMethod(order.paymentMethod)}
+                </span>
+              </p>
+              {order.razorpayPaymentId && (
+                <p className="text-xs font-mono text-[#475569] break-all">
+                  Payment ID: {order.razorpayPaymentId}
+                </p>
+              )}
+              {order.razorpayOrderId && (
+                <p className="text-xs font-mono text-[#475569] break-all">
+                  Razorpay Order: {order.razorpayOrderId}
+                </p>
+              )}
+
+              {isLegacyManual && (
+                <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-2">
+                  <div className="flex items-start gap-1.5">
+                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <p className="font-semibold">
+                      Historical manual payment record (read-only)
+                    </p>
+                  </div>
+                  {order.manualPaymentDetails?.transactionId && (
+                    <p className="font-mono break-all">
+                      Txn ID: {order.manualPaymentDetails.transactionId}
+                    </p>
+                  )}
+                  {order.manualPaymentDetails?.screenshotUrl && (
+                    <a
+                      href={order.manualPaymentDetails.screenshotUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-[#0369a1] underline print:hidden"
+                    >
+                      View payment screenshot
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
-  )
+  );
 }
