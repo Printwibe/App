@@ -81,23 +81,40 @@ export const reorderCategoriesSchema = z.object({
 
 // Product Schemas
 export const productVariantSchema = z.object({
-  size: z.string(),
-  color: z.string(),
-  stock: z.number().int().min(0),
-  sku: z.string(),
+  attributes: z.record(z.string(), z.string()).optional(),
+  size: z.string().optional().default(""),
+  color: z.string().optional().default(""),
+  priceOverride: z.number().positive("Price override must be positive").nullable().optional(),
+  stock: z.number().int().min(0, "Stock cannot be negative").default(0),
+  sku: z.string().trim().optional().default(""),
+})
+
+export const productCustomFieldSchema = z.object({
+  label: z.string().trim().min(1, "Field label is required").max(80),
+  value: z.string().trim().max(300),
 })
 
 export const createProductSchema = z.object({
-  name: z.string().min(1, "Product name is required").max(200),
-  slug: z.string().min(1, "Slug is required").regex(/^[a-z0-9-]+$/, "Invalid slug format"),
-  description: z.string().min(1, "Description is required"),
-  category: z.enum(["t-shirt", "shirt", "mug", "bottle"]),
-  basePrice: z.number().positive("Base price must be positive"),
-  customizationPrice: z.number().min(0, "Customization price cannot be negative"),
-  images: z.array(z.string().url()).min(1, "At least one image is required"),
-  variants: z.array(productVariantSchema).min(1, "At least one variant is required"),
-  allowCustomization: z.boolean(),
-  isActive: z.boolean(),
+  name: z.string().trim().min(1, "Product name is required").max(200),
+  slug: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9-]+$/, "Slug can only contain lowercase letters, numbers, and hyphens")
+    .optional(),
+  description: z.string().optional().default(""),
+  categoryId: z.string().trim().optional(),
+  category: z.string().trim().optional(),
+  basePrice: z.number().positive("Base price must be greater than zero"),
+  compareAtPrice: z.number().positive("Compare-at price must be greater than zero").nullable().optional(),
+  customizationPrice: z.number().min(0, "Customization price cannot be negative").optional().default(0),
+  customizationModeOverride: customizationModeSchema.nullable().optional(),
+  attributes: z.record(z.string(), z.union([z.string(), z.number()])).optional().default({}),
+  customFields: z.array(productCustomFieldSchema).optional().default([]),
+  images: z.array(z.string().trim().min(1)).optional().default([]),
+  variants: z.array(productVariantSchema).optional().default([]),
+  allowCustomization: z.boolean().optional(),
+  isFeatured: z.boolean().optional().default(false),
+  isActive: z.boolean().optional().default(true),
 })
 
 export const updateProductSchema = createProductSchema.partial()
@@ -173,8 +190,13 @@ export const paginationSchema = z.object({
 })
 
 export const productFilterSchema = paginationSchema.extend({
-  category: z.enum(["t-shirt", "shirt", "mug", "bottle"]).optional(),
+  category: z.string().optional(),
   customizable: z.enum(["true", "false"]).optional(),
+  customizationMode: customizationModeSchema.optional(),
+  featured: z.enum(["true", "false"]).optional(),
+  minPrice: z.string().optional(),
+  maxPrice: z.string().optional(),
+  sort: z.enum(["newest", "price_asc", "price_desc", "name_asc"]).optional(),
   search: z.string().optional(),
 })
 
