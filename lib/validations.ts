@@ -30,6 +30,55 @@ export const addressSchema = z.object({
   isDefault: z.boolean().optional(),
 })
 
+// Category Schemas
+export const customizationModeSchema = z.enum(["none", "upload_notes", "live_preview"])
+
+export const categoryAttributeTypeSchema = z.enum(["text", "number", "select", "color"])
+
+export const categoryAttributeDefSchema = z.object({
+  key: z.string().trim().min(1).max(80).optional(),
+  label: z.string().trim().min(1, "Field label is required").max(80),
+  type: categoryAttributeTypeSchema,
+  options: z.array(z.string().trim().min(1)).optional(),
+  role: z.enum(["spec", "variant"]),
+  filterable: z.boolean().default(false),
+  required: z.boolean().default(false),
+  unit: z.string().trim().max(24).optional(),
+})
+
+export const previewTemplateSchema = z.object({
+  id: z.string().trim().min(1).max(60),
+  label: z.string().trim().min(1, "View label is required").max(60),
+  mockupUrl: z.string().trim().min(1, "Mockup image URL is required"),
+  printArea: z.object({
+    x: z.number().min(0).max(100),
+    y: z.number().min(0).max(100),
+    width: z.number().min(1).max(100),
+    height: z.number().min(1).max(100),
+  }),
+})
+
+export const createCategorySchema = z.object({
+  name: z.string().trim().min(1, "Category name is required").max(120),
+  description: z.string().trim().max(500).optional().default(""),
+  imageUrl: z.string().trim().optional().default(""),
+  customizationMode: customizationModeSchema.default("upload_notes"),
+  customizationOptional: z.boolean().default(false),
+  defaultCustomizationPrice: z.number().min(0, "Fee cannot be negative").default(0),
+  previewTemplates: z.array(previewTemplateSchema).optional().default([]),
+  attributes: z.array(categoryAttributeDefSchema).optional().default([]),
+  sortOrder: z.number().int().min(0).optional(),
+  isFeatured: z.boolean().default(false),
+  isActive: z.boolean().default(true),
+})
+
+// Note: slug is intentionally excluded so it remains immutable after creation.
+export const updateCategorySchema = createCategorySchema.partial()
+
+export const reorderCategoriesSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1, "At least one category ID is required"),
+})
+
 // Product Schemas
 export const productVariantSchema = z.object({
   size: z.string(),

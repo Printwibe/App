@@ -42,10 +42,57 @@ export interface Admin {
   updatedAt: Date;
 }
 
+// Customization & Category Types
+export type CustomizationMode = "none" | "upload_notes" | "live_preview";
+
+export type CategoryAttributeType = "text" | "number" | "select" | "color";
+
+export interface CategoryAttributeDef {
+  key: string; // auto-slugified from label, immutable-ish once used
+  label: string;
+  type: CategoryAttributeType;
+  options?: string[]; // for "select" / "color" (label or "Name:#hex")
+  role: "spec" | "variant";
+  filterable: boolean;
+  required: boolean;
+  unit?: string; // e.g. "GSM", "ml", "oz", "inch"
+}
+
+export interface PreviewTemplate {
+  id: string; // e.g. "front", "back"
+  label: string;
+  mockupUrl: string;
+  printArea: { x: number; y: number; width: number; height: number }; // percentages 0-100
+}
+
+export interface Category {
+  _id?: ObjectId;
+  name: string;
+  slug: string;
+  description?: string;
+  imageUrl?: string;
+  customizationMode: CustomizationMode;
+  customizationOptional: boolean;
+  defaultCustomizationPrice: number;
+  previewTemplates?: PreviewTemplate[];
+  attributes: CategoryAttributeDef[];
+  sortOrder: number;
+  isFeatured: boolean;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CategoryWithCount extends Category {
+  productCount: number;
+}
+
 // Product Types
 export interface ProductVariant {
+  attributes?: Record<string, string>;
   size: string;
   color: string;
+  priceOverride?: number;
   stock: number;
   sku: string;
 }
@@ -55,12 +102,18 @@ export interface Product {
   name: string;
   slug: string;
   description: string;
-  category: "t-shirt" | "shirt" | "mug" | "bottle";
+  categoryId?: ObjectId;
+  category: string;
   basePrice: number;
+  compareAtPrice?: number;
   customizationPrice: number;
+  customizationModeOverride?: CustomizationMode | null;
+  attributes?: Record<string, string | number>;
+  customFields?: Array<{ label: string; value: string }>;
   images: string[];
   variants: ProductVariant[];
   allowCustomization: boolean;
+  isFeatured?: boolean;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
