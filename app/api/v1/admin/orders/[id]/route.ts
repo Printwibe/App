@@ -246,10 +246,21 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
             { projection: { name: 1, email: 1 } }
           )
         if (customer?.email) {
+          const storeSettings = await db
+            .collection("settings")
+            .findOne({}, { projection: { storeName: 1, supportEmail: 1 } })
           await sendOrderShippedEmail({
             orderNumber: currentOrder.orderId,
             customerEmail: String(customer.email),
             customerName: String(customer.name || "Customer"),
+            storeName:
+              typeof storeSettings?.storeName === "string"
+                ? storeSettings.storeName
+                : undefined,
+            supportEmail:
+              typeof storeSettings?.supportEmail === "string"
+                ? storeSettings.supportEmail
+                : undefined,
             courierName: nextTracking?.courierName,
             trackingNumber: nextTracking?.trackingNumber,
             trackingUrl: nextTracking?.trackingUrl,

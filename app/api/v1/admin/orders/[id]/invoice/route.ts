@@ -39,9 +39,12 @@ export async function GET(
       );
     }
 
+    const settings = await db.collection("settings").findOne({});
+
     const invoiceHTML = generateInvoiceHTML(
       order,
       user ?? { name: "Customer", email: "" },
+      settings,
     );
 
     return new NextResponse(invoiceHTML, {

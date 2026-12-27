@@ -168,16 +168,17 @@ export function SiteHeader({ initialSettings, initialCategories }: SiteHeaderPro
                 className="flex shrink-0 items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009fe3] rounded-md"
               >
                 <img
-                  src="/brand/logo-emblem.png"
-                  alt="PrintWibe"
+                  src={settings?.logoUrl?.trim() || "/brand/logo-emblem.png"}
+                  alt={settings?.storeName || "PrintWibe"}
                   className="h-9 w-9 shrink-0 object-contain"
                 />
                 <div className="flex flex-col leading-none">
                   <span className="text-lg font-extrabold tracking-tight text-[#0f2744]">
                     print-wibe
                   </span>
-                  <span className="mt-0.5 font-devanagari text-[11px] font-medium text-[#475569]">
-                    प्रिंट-वाईब
+                  <span className="mt-0.5 text-[10px] font-medium text-[#475569]">
+                    <span className="font-devanagari text-[11px]">प्रिंट-वाईब</span>
+                    <span className="hidden sm:inline"> · Wear Ideas | Built Excellence</span>
                   </span>
                 </div>
               </Link>

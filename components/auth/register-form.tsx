@@ -168,7 +168,7 @@ export function RegisterForm({
         <Input
           id="name"
           type="text"
-          placeholder="John Doe"
+          placeholder="Your full name"
           value={formData.name}
           onChange={(e) => setFormData({ ...formData, name: e.target.value })}
           required

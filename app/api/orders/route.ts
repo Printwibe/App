@@ -413,12 +413,23 @@ export async function POST(request: NextRequest) {
     }
 
     try {
+      const storeSettings = await db
+        .collection("settings")
+        .findOne({}, { projection: { storeName: 1, supportEmail: 1 } });
       const emailData = {
         orderId: insertResult.insertedId.toString(),
         orderNumber: orderId,
         customerEmail: user.email,
         customerName: user.name || "Customer",
         total: totals.total,
+        storeName:
+          typeof storeSettings?.storeName === "string"
+            ? storeSettings.storeName
+            : undefined,
+        supportEmail:
+          typeof storeSettings?.supportEmail === "string"
+            ? storeSettings.supportEmail
+            : undefined,
         items: totals.items.map((item) => ({
           name: item.name,
           quantity: item.quantity,

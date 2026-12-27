@@ -34,8 +34,13 @@ const geistMono = Geist_Mono({
   display: "swap",
 });
 
+const siteUrl = (
+  process.env.NEXT_PUBLIC_APP_URL || "https://printwibe.in"
+).replace(/\/$/, "");
+const gaMeasurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim();
+
 export const metadata: Metadata = {
-  title: "PrintWibe - Custom Printed Products | T-Shirts, Mugs, Bottles & More",
+  title: "PrintWibe - Wear Ideas | Built Excellence",
   description:
     "Design and order custom printed products online. Upload your artwork on t-shirts, mugs, bottles, photoframes and more. All-India shipping with Razorpay and COD.",
   keywords: [
@@ -54,17 +59,22 @@ export const metadata: Metadata = {
     "corporate gifts",
     "India",
   ],
-  authors: [{ name: "PrintWibe", url: "https://printwibe.com" }],
+  authors: [{ name: "PrintWibe", url: siteUrl }],
   creator: "PrintWibe",
   publisher: "PrintWibe",
   generator: "Next.js",
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
-  ),
+  metadataBase: new URL(siteUrl),
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/brand/logo-emblem.png", type: "image/png" },
+    ],
+    apple: "/apple-icon.png",
+  },
   openGraph: {
     type: "website",
     locale: "en_IN",
-    url: "https://printwibe.com",
+    url: siteUrl,
     siteName: "PrintWibe",
     title: "PrintWibe - Custom Printed Products | Design Your Own Merch",
     description:
@@ -74,7 +84,7 @@ export const metadata: Metadata = {
         url: "/brand/logo-lockup.png",
         width: 800,
         height: 800,
-        alt: "PrintWibe - Custom Printed Products",
+        alt: "PrintWibe - Wear Ideas | Built Excellence",
       },
     ],
   },
@@ -84,7 +94,6 @@ export const metadata: Metadata = {
     description:
       "Design custom t-shirts, mugs, bottles & more. Upload your artwork and get premium quality prints delivered across India.",
     images: ["/brand/logo-lockup.png"],
-    creator: "@printwibe",
   },
   robots: {
     index: true,
@@ -112,13 +121,10 @@ export default function RootLayout({
     "@context": "https://schema.org",
     "@type": "Organization",
     name: "PrintWibe",
-    url: process.env.NEXT_PUBLIC_APP_URL || "https://printwibe.com",
-    logo: `${
-      process.env.NEXT_PUBLIC_APP_URL || "https://printwibe.com"
-    }/brand/logo-emblem.png`,
+    url: siteUrl,
+    logo: `${siteUrl}/brand/logo-emblem.png`,
     description:
       "Design and order custom printed products online across India. T-shirts, mugs, bottles, photoframes and more.",
-    sameAs: ["https://instagram.com/print_wibe"],
     contactPoint: {
       "@type": "ContactPoint",
       contactType: "Customer Service",
@@ -128,9 +134,7 @@ export default function RootLayout({
       "@type": "SearchAction",
       target: {
         "@type": "EntryPoint",
-        urlTemplate: `${
-          process.env.NEXT_PUBLIC_APP_URL || "https://printwibe.com"
-        }/products?search={search_term_string}`,
+        urlTemplate: `${siteUrl}/products?search={search_term_string}`,
       },
       "query-input": "required name=search_term_string",
     },
@@ -142,24 +146,28 @@ export default function RootLayout({
       className={`${plusJakartaSans.variable} ${notoSansDevanagari.variable} ${geistMono.variable}`}
     >
       <head>
-        {/* Google Analytics */}
-        <Script
-          async
-          src="https://www.googletagmanager.com/gtag/js?id=G-LFK96SY6DJ"
-          strategy="afterInteractive"
-        />
-        <Script
-          id="google-analytics"
-          strategy="afterInteractive"
-          dangerouslySetInnerHTML={{
-            __html: `
-              window.dataLayer = window.dataLayer || [];
-              function gtag(){dataLayer.push(arguments);}
-              gtag('js', new Date());
-              gtag('config', 'G-LFK96SY6DJ');
-            `,
-          }}
-        />
+        {/* Google Analytics (enabled only when NEXT_PUBLIC_GA_MEASUREMENT_ID is configured) */}
+        {gaMeasurementId && (
+          <>
+            <Script
+              async
+              src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaMeasurementId)}`}
+              strategy="afterInteractive"
+            />
+            <Script
+              id="google-analytics"
+              strategy="afterInteractive"
+              dangerouslySetInnerHTML={{
+                __html: `
+                  window.dataLayer = window.dataLayer || [];
+                  function gtag(){dataLayer.push(arguments);}
+                  gtag('js', new Date());
+                  gtag('config', ${JSON.stringify(gaMeasurementId)});
+                `,
+              }}
+            />
+          </>
+        )}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
