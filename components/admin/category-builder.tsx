@@ -355,12 +355,12 @@ export function CategoryBuilder({ mode, initialData }: CategoryBuilderProps) {
       return;
     }
 
-    const missingMockup =
+    const missingLabel =
       form.customizationMode === "live_preview" &&
-      form.previewTemplates.find((tpl) => !tpl.label.trim() || !tpl.mockupUrl.trim());
-    if (missingMockup) {
+      form.previewTemplates.find((tpl) => !tpl.label.trim());
+    if (missingLabel) {
       setErrorMessage(
-        "Each Live Preview view needs a label and an uploaded mockup image, or remove unused views."
+        "Each Live Preview view needs a label, or remove unused views."
       );
       return;
     }
@@ -586,6 +586,12 @@ export function CategoryBuilder({ mode, initialData }: CategoryBuilderProps) {
                 />
               </label>
             </div>
+            <Input
+              value={form.imageUrl}
+              onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
+              placeholder="Or paste an image URL"
+              className="border-[#e2e8f0] text-xs h-8 bg-white"
+            />
           </div>
         </div>
 
@@ -801,22 +807,33 @@ export function CategoryBuilder({ mode, initialData }: CategoryBuilderProps) {
                       </Button>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <label className="inline-flex items-center gap-2 rounded-md border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-medium text-[#0f2744] hover:bg-[#f1f5f9] cursor-pointer">
-                        {uploadingMockupIdx === idx ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Upload className="h-3.5 w-3.5" />
-                        )}
-                        <span>{tpl.mockupUrl ? "Replace mockup" : "Upload mockup"}</span>
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          onChange={(e) => handleMockupUpload(idx, e)}
-                          className="hidden"
-                          disabled={uploadingMockupIdx === idx}
-                        />
-                      </label>
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex items-center gap-2 rounded-md border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-medium text-[#0f2744] hover:bg-[#f1f5f9] cursor-pointer">
+                          {uploadingMockupIdx === idx ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Upload className="h-3.5 w-3.5" />
+                          )}
+                          <span>{tpl.mockupUrl ? "Replace mockup" : "Upload mockup"}</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            onChange={(e) => handleMockupUpload(idx, e)}
+                            className="hidden"
+                            disabled={uploadingMockupIdx === idx}
+                          />
+                        </label>
+                        <span className="text-[11px] text-[#64748b]">Optional</span>
+                      </div>
+                      <Input
+                        value={tpl.mockupUrl}
+                        onChange={(e) =>
+                          updatePreviewTemplate(idx, { mockupUrl: e.target.value })
+                        }
+                        placeholder="Or paste a mockup image URL (optional)"
+                        className="bg-white border-[#e2e8f0] h-8 text-xs"
+                      />
                     </div>
 
                     <div className="space-y-3 pt-1">

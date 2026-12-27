@@ -335,6 +335,7 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
         return;
       }
 
+      window.dispatchEvent(new Event("cart-updated"));
       setFeedback({
         type: "success",
         message: "Added to cart.",

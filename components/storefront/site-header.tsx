@@ -49,26 +49,17 @@ export function SiteHeader({ initialSettings, initialCategories }: SiteHeaderPro
   }, [initialSettings, initialCategories]);
 
   useEffect(() => {
-    const checkAuth = async () => {
-      try {
-        const res = await fetch("/api/auth/me");
-        if (res.ok) {
-          const data = await res.json();
-          setIsLoggedIn(true);
-          setUserName(data.user?.name || "");
-        } else {
-          setIsLoggedIn(false);
-          setUserName("");
-        }
-      } catch {
-        setIsLoggedIn(false);
-        setUserName("");
-      }
-    };
+    let active = true;
+    let loggedIn = false;
 
     const fetchCartCount = async () => {
+      if (!loggedIn) {
+        if (active) setCartCount(0);
+        return;
+      }
       try {
         const res = await fetch("/api/cart");
+        if (!active) return;
         if (res.ok) {
           const data = await res.json();
           const items = data.cart?.items || [];
@@ -81,18 +72,51 @@ export function SiteHeader({ initialSettings, initialCategories }: SiteHeaderPro
           setCartCount(0);
         }
       } catch {
+        if (active) setCartCount(0);
+      }
+    };
+
+    const checkAuth = async () => {
+      try {
+        const res = await fetch("/api/auth/me");
+        const data = res.ok ? await res.json() : null;
+        if (!active) return;
+        if (res.ok && data?.user) {
+          loggedIn = true;
+          setIsLoggedIn(true);
+          setUserName(data.user?.name || "");
+          await fetchCartCount();
+        } else {
+          loggedIn = false;
+          setIsLoggedIn(false);
+          setUserName("");
+          setCartCount(0);
+        }
+      } catch {
+        if (!active) return;
+        loggedIn = false;
+        setIsLoggedIn(false);
+        setUserName("");
         setCartCount(0);
       }
     };
 
-    checkAuth();
-    fetchCartCount();
+    const handleCartUpdated = () => {
+      if (loggedIn) {
+        void fetchCartCount();
+      } else {
+        void checkAuth();
+      }
+    };
+
+    void checkAuth();
 
     window.addEventListener("auth-change", checkAuth);
-    window.addEventListener("cart-updated", fetchCartCount);
+    window.addEventListener("cart-updated", handleCartUpdated);
     return () => {
+      active = false;
       window.removeEventListener("auth-change", checkAuth);
-      window.removeEventListener("cart-updated", fetchCartCount);
+      window.removeEventListener("cart-updated", handleCartUpdated);
     };
   }, []);
 
@@ -204,7 +228,7 @@ export function SiteHeader({ initialSettings, initialCategories }: SiteHeaderPro
 
               <Link
                 href="/cart"
-                aria-label={`Cart (${cartCount} items)`}
+                aria-label={`Cart (${cartCount} ${cartCount === 1 ? "item" : "items"})`}
                 className="relative inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#0f2744] transition-colors hover:bg-[#f1f5f9] hover:text-[#0369a1] md:flex-col md:gap-0.5 md:px-3 md:py-1.5"
               >
                 <span className="relative inline-flex">

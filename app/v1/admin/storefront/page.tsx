@@ -198,7 +198,7 @@ export default function AdminStorefrontPage() {
     const next = !cat.isFeatured;
     try {
       const res = await fetch(`/api/v1/admin/categories/${cat._id}`, {
-        method: "PUT",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isFeatured: next }),
       });
@@ -220,7 +220,7 @@ export default function AdminStorefrontPage() {
     const next = !prod.isFeatured;
     try {
       const res = await fetch(`/api/v1/admin/products/${prod._id}`, {
-        method: "PUT",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isFeatured: next }),
       });

@@ -35,6 +35,38 @@ interface CustomizerClientProps {
   product: StorefrontProduct;
   initialSku?: string;
   editItemIndex?: number | null;
+  initialCustomization?: InitialCustomizationData | null;
+}
+
+export interface InitialCustomizationData {
+  mode?: string;
+  buyPlain?: boolean;
+  placement?: string;
+  notes?: string;
+  uploads?: Array<{
+    url?: string;
+    filename?: string;
+    contentType?: string;
+    size?: number;
+    designId?: string;
+  }>;
+  viewDesigns?: Record<
+    string,
+    {
+      designId?: string;
+      viewId?: string;
+      url?: string;
+      filename?: string;
+      contentType?: string;
+      size?: number;
+      customPosition?: {
+        x?: number;
+        y?: number;
+        scale?: number;
+        rotation?: number;
+      };
+    }
+  >;
 }
 
 interface UploadedArtwork {
@@ -59,6 +91,7 @@ export function CustomizerClient({
   product,
   initialSku,
   editItemIndex = null,
+  initialCustomization = null,
 }: CustomizerClientProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -117,11 +150,16 @@ export function CustomizerClient({
     [previewViews, activeViewId]
   );
 
-  // Shared state
-  const [buyPlain, setBuyPlain] = useState(false);
+  // Shared state (restored from initialCustomization when editing a cart item)
+  const [buyPlain, setBuyPlain] = useState(() => Boolean(initialCustomization?.buyPlain));
   const [quantity, setQuantity] = useState(1);
-  const [notes, setNotes] = useState("");
-  const [placementLabel, setPlacementLabel] = useState<string>("Front");
+  const [notes, setNotes] = useState(() =>
+    typeof initialCustomization?.notes === "string" ? initialCustomization.notes : ""
+  );
+  const [placementLabel, setPlacementLabel] = useState<string>(() => {
+    const saved = initialCustomization?.placement;
+    return typeof saved === "string" && saved.trim() ? saved : "Front";
+  });
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -129,11 +167,58 @@ export function CustomizerClient({
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Live preview per-view state (artwork + placement)
-  const [viewArtworks, setViewArtworks] = useState<Record<string, UploadedArtwork>>({});
-  const [viewPlacements, setViewPlacements] = useState<Record<string, ViewPlacement>>({});
+  const [viewArtworks, setViewArtworks] = useState<Record<string, UploadedArtwork>>(() => {
+    const result: Record<string, UploadedArtwork> = {};
+    const savedViews = initialCustomization?.viewDesigns;
+    if (savedViews && typeof savedViews === "object") {
+      for (const [viewId, design] of Object.entries(savedViews)) {
+        if (design && typeof design.url === "string" && design.url) {
+          result[viewId] = {
+            url: design.url,
+            filename: design.filename || `${viewId}-artwork`,
+            contentType: design.contentType || "image/png",
+            size: typeof design.size === "number" ? design.size : 0,
+            designId: design.designId,
+          };
+        }
+      }
+    }
+    return result;
+  });
+  const [viewPlacements, setViewPlacements] = useState<Record<string, ViewPlacement>>(() => {
+    const result: Record<string, ViewPlacement> = {};
+    const savedViews = initialCustomization?.viewDesigns;
+    if (savedViews && typeof savedViews === "object") {
+      for (const [viewId, design] of Object.entries(savedViews)) {
+        const pos = design?.customPosition;
+        if (pos && typeof pos === "object") {
+          result[viewId] = {
+            x: typeof pos.x === "number" ? pos.x : DEFAULT_PLACEMENT.x,
+            y: typeof pos.y === "number" ? pos.y : DEFAULT_PLACEMENT.y,
+            scale: typeof pos.scale === "number" ? pos.scale : DEFAULT_PLACEMENT.scale,
+            rotation:
+              typeof pos.rotation === "number" ? pos.rotation : DEFAULT_PLACEMENT.rotation,
+          };
+        }
+      }
+    }
+    return result;
+  });
 
   // Upload & Notes state
-  const [uploadedFiles, setUploadedFiles] = useState<UploadedArtwork[]>([]);
+  const [uploadedFiles, setUploadedFiles] = useState<UploadedArtwork[]>(() => {
+    const savedUploads = initialCustomization?.uploads;
+    if (!Array.isArray(savedUploads)) return [];
+    return savedUploads
+      .filter((u) => u && typeof u.url === "string" && u.url)
+      .map((u) => ({
+        url: u.url as string,
+        filename: u.filename || "artwork",
+        contentType: u.contentType || "application/octet-stream",
+        size: typeof u.size === "number" ? u.size : 0,
+        designId: u.designId,
+      }));
+  });
 
   const activeArtwork = viewArtworks[activeView.id] ?? null;
   const activePlacement = viewPlacements[activeView.id] ?? DEFAULT_PLACEMENT;
@@ -386,6 +471,7 @@ export function CustomizerClient({
           setSubmitError(data.error || "Failed to update customization.");
           return;
         }
+        window.dispatchEvent(new Event("cart-updated"));
         router.push("/cart");
         return;
       }
@@ -422,6 +508,7 @@ export function CustomizerClient({
         return;
       }
 
+      window.dispatchEvent(new Event("cart-updated"));
       router.push("/cart");
     } catch {
       setSubmitError("Network error. Please try again.");
@@ -561,18 +648,32 @@ export function CustomizerClient({
               {/* Interactive Canvas */}
               <div className="relative overflow-hidden rounded-xl border border-[#e2e8f0] bg-[#f1f5f9]">
                 <div className="relative mx-auto aspect-square w-full max-w-lg select-none">
-                  {activeView.mockupUrl || product.images?.[0] ? (
-                    <img
-                      src={activeView.mockupUrl || product.images[0]}
-                      alt={`${product.name} — ${activeView.label} preview`}
-                      className="h-full w-full object-contain object-center"
-                      draggable={false}
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-[#94a3b8]">
-                      <ImageIcon className="h-12 w-12" />
-                    </div>
-                  )}
+                  {(() => {
+                    const isPrimaryView = previewViews[0]?.id === activeView.id;
+                    const resolvedMockupUrl =
+                      activeView.mockupUrl || (isPrimaryView ? product.images?.[0] : "");
+                    if (resolvedMockupUrl) {
+                      return (
+                        <img
+                          src={resolvedMockupUrl}
+                          alt={`${product.name} — ${activeView.label} preview`}
+                          className="h-full w-full object-contain object-center"
+                          draggable={false}
+                        />
+                      );
+                    }
+                    return (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#f8fafc] px-6 text-center text-[#64748b]">
+                        <ImageIcon className="h-10 w-10 text-[#94a3b8]" />
+                        <p className="text-xs font-semibold text-[#475569]">
+                          No {activeView.label.toLowerCase()} mockup image available
+                        </p>
+                        <p className="text-[11px] text-[#64748b]">
+                          You can still upload and position artwork inside the printable area below.
+                        </p>
+                      </div>
+                    );
+                  })()}
 
                   {/* Percentage Print Area Box */}
                   <div
