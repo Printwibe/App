@@ -24,8 +24,8 @@ export default function SettingsPage() {
       return;
     }
 
-    if (passwords.newPassword.length < 6) {
-      setMessage("Password must be at least 6 characters.");
+    if (passwords.newPassword.length < 8) {
+      setMessage("Password must be at least 8 characters.");
       setIsError(true);
       return;
     }

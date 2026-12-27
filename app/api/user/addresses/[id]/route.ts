@@ -1,36 +1,34 @@
 import { type NextRequest, NextResponse } from "next/server"
-import clientPromise from "@/lib/mongodb"
-import { verifyToken } from "@/lib/auth"
+import { getDatabase } from "@/lib/mongodb"
+import { getRequestUser } from "@/lib/checkout"
 import { ObjectId } from "mongodb"
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.cookies.get("auth-token")?.value
-    if (!token) {
+    const db = await getDatabase()
+    const user = await getRequestUser(request, db)
+    if (!user || !user._id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const decoded = verifyToken(token)
-    if (!decoded) {
-      return NextResponse.json({ error: "Invalid token" }, { status: 401 })
+    const { id } = await params
+    if (!ObjectId.isValid(id)) {
+      return NextResponse.json({ error: "Invalid address ID" }, { status: 400 })
     }
 
-    const { id } = await params
     const body = await request.json()
     const { type, house, street, city, state, postalCode, country, isDefault } = body
-
-    const client = await clientPromise
-    const db = client.db("printwibe")
+    const addressId = new ObjectId(id)
 
     // If setting as default, unset other defaults first
     if (isDefault) {
       await db
         .collection("users")
-        .updateOne({ _id: new ObjectId(decoded.userId) }, { $set: { "addresses.$[].isDefault": false } })
+        .updateOne({ _id: user._id }, { $set: { "addresses.$[].isDefault": false } })
     }
 
-    await db.collection("users").updateOne(
-      { _id: new ObjectId(decoded.userId), "addresses._id": new ObjectId(id) },
+    const result = await db.collection("users").updateOne(
+      { _id: user._id, "addresses._id": addressId },
       {
         $set: {
           "addresses.$.type": type,
@@ -39,11 +37,16 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           "addresses.$.city": city,
           "addresses.$.state": state,
           "addresses.$.postalCode": postalCode,
-          "addresses.$.country": country,
-          "addresses.$.isDefault": isDefault,
+          "addresses.$.country": country || "India",
+          "addresses.$.isDefault": Boolean(isDefault),
+          updatedAt: new Date(),
         },
       },
     )
+
+    if (result.matchedCount === 0) {
+      return NextResponse.json({ error: "Address not found" }, { status: 404 })
+    }
 
     return NextResponse.json({ message: "Address updated" })
   } catch (error) {
@@ -54,24 +57,30 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.cookies.get("auth-token")?.value
-    if (!token) {
+    const db = await getDatabase()
+    const user = await getRequestUser(request, db)
+    if (!user || !user._id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const decoded = verifyToken(token)
-    if (!decoded) {
-      return NextResponse.json({ error: "Invalid token" }, { status: 401 })
+    const { id } = await params
+    if (!ObjectId.isValid(id)) {
+      return NextResponse.json({ error: "Invalid address ID" }, { status: 400 })
     }
 
-    const { id } = await params
-
-    const client = await clientPromise
-    const db = client.db("printwibe")
-
-    await db
+    const result = await db
       .collection("users")
-      .updateOne({ _id: new ObjectId(decoded.userId) }, { $pull: { addresses: { _id: new ObjectId(id) } } as any })
+      .updateOne(
+        { _id: user._id },
+        {
+          $pull: { addresses: { _id: new ObjectId(id) } } as any,
+          $set: { updatedAt: new Date() },
+        },
+      )
+
+    if (result.modifiedCount === 0) {
+      return NextResponse.json({ error: "Address not found" }, { status: 404 })
+    }
 
     return NextResponse.json({ message: "Address deleted" })
   } catch (error) {

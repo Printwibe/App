@@ -1,10 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { getCurrentUser, hashPassword, verifyPassword } from "@/lib/auth"
+import { hashPassword, verifyPassword } from "@/lib/auth"
+import { getRequestUser } from "@/lib/checkout"
 import { getDatabase } from "@/lib/mongodb"
 
 export async function PUT(request: NextRequest) {
   try {
-    const user = await getCurrentUser()
+    const db = await getDatabase()
+    const user = await getRequestUser(request, db)
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
@@ -16,8 +18,8 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "All fields are required" }, { status: 400 })
     }
 
-    if (newPassword.length < 6) {
-      return NextResponse.json({ error: "Password must be at least 6 characters" }, { status: 400 })
+    if (typeof newPassword !== "string" || newPassword.length < 8) {
+      return NextResponse.json({ error: "Password must be at least 8 characters" }, { status: 400 })
     }
 
     if (!user.password) {
@@ -31,7 +33,6 @@ export async function PUT(request: NextRequest) {
 
     const hashedPassword = await hashPassword(newPassword)
 
-    const db = await getDatabase()
     await db.collection("users").updateOne(
       { _id: user._id },
       {

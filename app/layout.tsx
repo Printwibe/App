@@ -8,6 +8,8 @@ import {
 } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { ToastProvider } from "@/components/toast/toast-provider";
+import { Toaster } from "@/components/ui/toaster";
+import { Toaster as SonnerToaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import "./globals.css";
 
@@ -166,6 +168,8 @@ export default function RootLayout({
         <AuthProvider>
           <ToastProvider>{children}</ToastProvider>
         </AuthProvider>
+        <Toaster />
+        <SonnerToaster theme="light" richColors />
         <Analytics />
       </body>
     </html>

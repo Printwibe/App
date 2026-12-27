@@ -21,9 +21,9 @@ import { formatInr } from "@/lib/storefront";
 
 interface CustomerDetails {
   _id: string;
-  name: string;
-  email: string;
-  phone?: string;
+  name?: string | null;
+  email?: string | null;
+  phone?: string | null;
   status?: "active" | "inactive";
   role: string;
   createdAt: string;
@@ -158,7 +158,7 @@ export default function CustomerDetailPage() {
           </Button>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[#0f2744]">
-              {customer.name}
+              {customer.name || "Unnamed Customer"}
             </h1>
             <p className="text-xs text-[#64748b]">Customer profile & order history</p>
           </div>
@@ -210,7 +210,7 @@ export default function CustomerDetailPage() {
               <User className="h-4 w-4 text-[#64748b] mt-0.5" />
               <div>
                 <p className="text-xs text-[#64748b]">Name</p>
-                <p className="font-medium text-[#0f172a]">{customer.name}</p>
+                <p className="font-medium text-[#0f172a]">{customer.name || "Unnamed Customer"}</p>
               </div>
             </div>
             <div className="flex items-start gap-2.5">
