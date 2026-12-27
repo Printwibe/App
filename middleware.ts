@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
+import { sanitizeNextUrl } from "@/lib/auth-redirect"
 
 /**
  * Middleware for authentication and route protection
@@ -41,13 +42,17 @@ export function middleware(request: NextRequest) {
   const protectedRoutes = ["/profile", "/checkout"]
   if (protectedRoutes.some((route) => pathname.startsWith(route))) {
     if (!userToken) {
-      return NextResponse.redirect(new URL("/login", request.url))
+      const loginUrl = new URL("/login", request.url)
+      const nextPath = `${pathname}${request.nextUrl.search}`
+      loginUrl.searchParams.set("next", nextPath)
+      return NextResponse.redirect(loginUrl)
     }
   }
 
   // Redirect logged in users away from auth pages
   if ((pathname === "/login" || pathname === "/register") && userToken) {
-    return NextResponse.redirect(new URL("/", request.url))
+    const nextUrl = sanitizeNextUrl(request.nextUrl.searchParams.get("next"))
+    return NextResponse.redirect(new URL(nextUrl, request.url))
   }
 
   return NextResponse.next()
