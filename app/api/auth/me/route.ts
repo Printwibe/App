@@ -1,19 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
 import { getRequestUser } from "@/lib/checkout"
 import { getDatabase } from "@/lib/mongodb"
 
-export async function GET(request?: NextRequest) {
+export async function GET(request: NextRequest) {
   try {
     let user = null
-    if (request) {
-      const token = request.cookies.get("auth-token")?.value
-      if (token) {
-        const db = await getDatabase()
-        user = await getRequestUser(request, db)
-      }
-    } else {
-      user = await getCurrentUser()
+    const token = request.cookies.get("auth-token")?.value
+    if (token) {
+      const db = await getDatabase()
+      user = await getRequestUser(request, db)
     }
 
     if (!user) {

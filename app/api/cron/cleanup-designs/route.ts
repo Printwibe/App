@@ -1,6 +1,24 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { del } from "@vercel/blob";
 import { getDatabase } from "@/lib/mongodb";
+import type { ObjectId } from "mongodb";
+
+interface CleanupOrderItem {
+  customDesignId?: string;
+  customizationData?: {
+    designLibrary?: Array<{ url?: unknown }>;
+  };
+}
+
+interface CleanupOrder {
+  _id?: ObjectId;
+  orderStatus?: string;
+  createdAt?: Date;
+  items?: CleanupOrderItem[];
+  manualPaymentDetails?: {
+    screenshotUrl?: string;
+  };
+}
 
 export const maxDuration = 300; // 5 minutes max
 
@@ -36,6 +54,58 @@ function isVercelBlobUrl(url: unknown): url is string {
  *
  * Triggered by Vercel Cron via GET /api/cron/cleanup-designs.
  */
+async function cleanupOrderAssets(
+  order: CleanupOrder,
+  deletedFiles: string[],
+  includeLegacyScreenshot: boolean,
+): Promise<void> {
+  if (Array.isArray(order.items)) {
+    for (const item of order.items) {
+      if (item.customDesignId) {
+        try {
+          const designUrl = `/uploads/designs/${item.customDesignId}`;
+          await del(designUrl, {
+            token: process.env.BLOB_READ_WRITE_TOKEN,
+          });
+          deletedFiles.push(designUrl);
+        } catch {
+          // Design might have already been deleted
+        }
+      }
+
+      const designLibrary = item.customizationData?.designLibrary;
+      if (Array.isArray(designLibrary)) {
+        for (const design of designLibrary) {
+          if (isVercelBlobUrl(design?.url)) {
+            try {
+              await del(design.url, {
+                token: process.env.BLOB_READ_WRITE_TOKEN,
+              });
+              deletedFiles.push(design.url);
+            } catch {
+              // Design might have already been deleted
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (includeLegacyScreenshot) {
+    const screenshotUrl = order.manualPaymentDetails?.screenshotUrl;
+    if (isVercelBlobUrl(screenshotUrl)) {
+      try {
+        await del(screenshotUrl, {
+          token: process.env.BLOB_READ_WRITE_TOKEN,
+        });
+        deletedFiles.push(screenshotUrl);
+      } catch {
+        // Screenshot might have already been deleted
+      }
+    }
+  }
+}
+
 export async function GET(request: NextRequest) {
   if (!isAuthorizedCronRequest(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -43,7 +113,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const db = await getDatabase();
-    const ordersCollection = db.collection("orders");
+    const ordersCollection = db.collection<CleanupOrder>("orders");
 
     const now = Date.now();
     const deliveredCutoff = new Date(now - 180 * DAY_MS);
@@ -61,46 +131,6 @@ export async function GET(request: NextRequest) {
       })
       .toArray();
 
-    for (const order of deliveredOrders) {
-      try {
-        if (Array.isArray(order.items)) {
-          for (const item of order.items) {
-            if (item.customDesignId) {
-              try {
-                const designUrl = `/uploads/designs/${item.customDesignId}`;
-                await del(designUrl, {
-                  token: process.env.BLOB_READ_WRITE_TOKEN,
-                });
-                deletedFiles.push(designUrl);
-              } catch {
-                // Design might have already been deleted
-              }
-            }
-
-            if (Array.isArray(item.customizationData?.designLibrary)) {
-              for (const design of item.customizationData.designLibrary) {
-                if (isVercelBlobUrl(design?.url)) {
-                  try {
-                    await del(design.url, {
-                      token: process.env.BLOB_READ_WRITE_TOKEN,
-                    });
-                    deletedFiles.push(design.url);
-                  } catch {
-                    // Design might have already been deleted
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        deletedCount++;
-      } catch (error) {
-        errorCount++;
-        errors.push(`Order ${order._id}: ${String(error)}`);
-      }
-    }
-
     const cancelledOrders = await ordersCollection
       .find({
         orderStatus: "cancelled",
@@ -108,55 +138,24 @@ export async function GET(request: NextRequest) {
       })
       .toArray();
 
-    for (const order of cancelledOrders) {
-      try {
-        if (Array.isArray(order.items)) {
-          for (const item of order.items) {
-            if (item.customDesignId) {
-              try {
-                const designUrl = `/uploads/designs/${item.customDesignId}`;
-                await del(designUrl, {
-                  token: process.env.BLOB_READ_WRITE_TOKEN,
-                });
-                deletedFiles.push(designUrl);
-              } catch {
-                // Design might have already been deleted
-              }
-            }
+    const batches: Array<{ orders: CleanupOrder[]; includeLegacyScreenshot: boolean }> = [
+      { orders: deliveredOrders, includeLegacyScreenshot: false },
+      { orders: cancelledOrders, includeLegacyScreenshot: true },
+    ];
 
-            if (Array.isArray(item.customizationData?.designLibrary)) {
-              for (const design of item.customizationData.designLibrary) {
-                if (isVercelBlobUrl(design?.url)) {
-                  try {
-                    await del(design.url, {
-                      token: process.env.BLOB_READ_WRITE_TOKEN,
-                    });
-                    deletedFiles.push(design.url);
-                  } catch {
-                    // Design might have already been deleted
-                  }
-                }
-              }
-            }
-          }
+    for (const batch of batches) {
+      for (const order of batch.orders) {
+        try {
+          await cleanupOrderAssets(
+            order,
+            deletedFiles,
+            batch.includeLegacyScreenshot,
+          );
+          deletedCount++;
+        } catch (error) {
+          errorCount++;
+          errors.push(`Order ${order._id}: ${String(error)}`);
         }
-
-        const screenshotUrl = order.manualPaymentDetails?.screenshotUrl;
-        if (isVercelBlobUrl(screenshotUrl)) {
-          try {
-            await del(screenshotUrl, {
-              token: process.env.BLOB_READ_WRITE_TOKEN,
-            });
-            deletedFiles.push(screenshotUrl);
-          } catch {
-            // Screenshot might have already been deleted
-          }
-        }
-
-        deletedCount++;
-      } catch (error) {
-        errorCount++;
-        errors.push(`Order ${order._id}: ${String(error)}`);
       }
     }
 
@@ -174,9 +173,6 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error("Blob cleanup error:", error);
-    return NextResponse.json(
-      { error: "Cleanup failed", details: String(error) },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Cleanup failed" }, { status: 500 });
   }
 }

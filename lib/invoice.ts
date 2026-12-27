@@ -1,4 +1,50 @@
-function formatInvoiceVariant(variant: any): string {
+interface InvoiceVariant {
+  attributes?: Record<string, unknown>;
+  size?: unknown;
+  color?: unknown;
+}
+
+interface InvoiceItem {
+  name?: string;
+  isCustomized?: boolean;
+  variant?: InvoiceVariant | null;
+  quantity?: number;
+  unitPrice?: number;
+  itemTotal?: number;
+}
+
+interface InvoiceAddress {
+  house?: string;
+  street?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  country?: string;
+}
+
+export interface InvoiceOrder {
+  orderId?: string;
+  createdAt?: Date | string;
+  orderStatus?: string;
+  shippingAddress?: InvoiceAddress | null;
+  items?: InvoiceItem[];
+  subtotal?: number;
+  shipping?: number;
+  discount?: number;
+  promoCode?: string;
+  total?: number;
+  paymentMethod?: string;
+  paymentStatus?: string;
+  razorpayPaymentId?: string;
+}
+
+export interface InvoiceUser {
+  name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+}
+
+function formatInvoiceVariant(variant: InvoiceVariant | null | undefined): string {
   if (!variant || typeof variant !== "object") return "Standard";
   if (variant.attributes && typeof variant.attributes === "object") {
     const entries = Object.entries(variant.attributes).filter(
@@ -19,26 +65,23 @@ function formatInvoiceVariant(variant: any): string {
   return parts.length > 0 ? parts.join(" / ") : "Standard";
 }
 
+function readTrimmedString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
 export function generateInvoiceHTML(
-  order: any,
-  user: any,
-  settings?: Record<string, any> | null,
+  order: InvoiceOrder,
+  user: InvoiceUser | null | undefined,
+  settings?: Record<string, unknown> | null,
 ) {
-  const storeName =
-    typeof settings?.storeName === "string" && settings.storeName.trim()
-      ? settings.storeName.trim()
-      : "PrintWibe";
-  const supportEmail =
-    typeof settings?.supportEmail === "string"
-      ? settings.supportEmail.trim()
-      : "";
-  const supportPhone =
-    typeof settings?.phone === "string" ? settings.phone.trim() : "";
+  const storeName = readTrimmedString(settings?.storeName) || "PrintWibe";
+  const supportEmail = readTrimmedString(settings?.supportEmail);
+  const supportPhone = readTrimmedString(settings?.phone);
   const hasStreetAddress = Boolean(
-    settings?.address?.trim?.() ||
-      settings?.city?.trim?.() ||
-      settings?.state?.trim?.() ||
-      settings?.postalCode?.trim?.(),
+    readTrimmedString(settings?.address) ||
+      readTrimmedString(settings?.city) ||
+      readTrimmedString(settings?.state) ||
+      readTrimmedString(settings?.postalCode),
   );
   const storeAddressParts = hasStreetAddress
     ? [
@@ -48,7 +91,7 @@ export function generateInvoiceHTML(
         settings?.postalCode,
         settings?.country,
       ]
-        .map((p) => (typeof p === "string" ? p.trim() : ""))
+        .map((p) => readTrimmedString(p))
         .filter((p) => p.length > 0)
     : [];
   const storeContactLine = [
@@ -58,7 +101,8 @@ export function generateInvoiceHTML(
     .filter(Boolean)
     .join(" | ");
 
-  const formatDate = (date: Date) => {
+  const formatDate = (date: Date | string | undefined) => {
+    if (!date) return "N/A";
     return new Date(date).toLocaleDateString("en-IN", {
       day: "numeric",
       month: "long",
@@ -245,7 +289,7 @@ export function generateInvoiceHTML(
       <tbody>
         ${(order.items || [])
           .map(
-            (item: any) => `
+            (item: InvoiceItem) => `
           <tr>
             <td>
               ${item.name || "Product"}
@@ -273,7 +317,7 @@ export function generateInvoiceHTML(
         <span>₹${Number(order.shipping || 0).toFixed(2)}</span>
       </div>
       ${
-        order.discount > 0
+        (order.discount ?? 0) > 0
           ? `
       <div class="totals-row" style="color: #28a745;">
         <span>Discount ${order.promoCode ? `(${order.promoCode})` : ""}:</span>

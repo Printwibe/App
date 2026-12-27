@@ -5,16 +5,13 @@ import type { User } from "@/lib/types"
 import { validateRequestBody } from "@/lib/validate"
 import { forgotPasswordSchema } from "@/lib/validations"
 import { sendPasswordResetEmail } from "@/lib/email"
+import { hashResetToken } from "@/lib/password-reset"
 import { checkRateLimit, getIdentifier, rateLimits, getRateLimitHeaders } from "@/lib/rate-limit"
 import { logError, logWarning } from "@/lib/logger"
 
 const GENERIC_SUCCESS_MESSAGE =
   "If an account exists for that email, we've sent a password reset link."
 const RESET_EXPIRY_MINUTES = 60
-
-function hashResetToken(rawToken: string): string {
-  return crypto.createHash("sha256").update(rawToken).digest("hex")
-}
 
 export async function POST(request: NextRequest) {
   try {

@@ -3,6 +3,8 @@ import { ObjectId } from "mongodb";
 import { verifyAdminToken } from "@/lib/auth";
 import { getDatabase } from "@/lib/mongodb";
 import { generateInvoiceHTML } from "@/lib/invoice";
+import { buildOrderLookupQuery } from "@/lib/orders";
+import type { Order, User } from "@/lib/types";
 
 export async function GET(
   request: NextRequest,
@@ -22,18 +24,16 @@ export async function GET(
     const { id } = await params;
     const db = await getDatabase();
 
-    const orderQuery = ObjectId.isValid(id)
-      ? { $or: [{ _id: new ObjectId(id) }, { orderId: id }] }
-      : { orderId: id };
+    const orderQuery = buildOrderLookupQuery(id);
 
-    const order = await db.collection("orders").findOne(orderQuery);
+    const order = await db.collection<Order>("orders").findOne(orderQuery);
     if (!order) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
-    let user: Record<string, unknown> | null = null;
+    let user: Partial<User> | null = null;
     if (order.userId && ObjectId.isValid(String(order.userId))) {
-      user = await db.collection("users").findOne(
+      user = await db.collection<User>("users").findOne(
         { _id: new ObjectId(String(order.userId)) },
         { projection: { password: 0 } },
       );

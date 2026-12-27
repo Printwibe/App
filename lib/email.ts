@@ -544,8 +544,9 @@ export async function sendOrderShippedEmail(data: OrderShippedEmailData) {
       return false;
     }
 
+    const storeName = data.storeName?.trim() || "PrintWibe";
     const mailOptions = {
-      from: `"PrintWibe" <${env.GMAIL_USER}>`,
+      from: `"${storeName}" <${env.GMAIL_USER}>`,
       to: data.customerEmail,
       subject: `Your Order Has Shipped - ${data.orderNumber}`,
       html: buildOrderShippedEmailHtml(data),
@@ -568,6 +569,7 @@ export async function sendPasswordResetEmail(data: {
   name?: string | null;
   resetUrl: string;
   expiresInMinutes?: number;
+  storeName?: string;
 }) {
   try {
     if (!isEmailConfigured) {
@@ -579,11 +581,12 @@ export async function sendPasswordResetEmail(data: {
 
     const expiryMinutes = data.expiresInMinutes ?? 60;
     const greetingName = data.name?.trim() || "Customer";
+    const storeName = data.storeName?.trim() || "PrintWibe";
 
     const mailOptions = {
-      from: `"PrintWibe" <${env.GMAIL_USER}>`,
+      from: `"${storeName}" <${env.GMAIL_USER}>`,
       to: data.email,
-      subject: "Reset your PrintWibe password",
+      subject: `Reset your ${storeName} password`,
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #0f2744;">
           <div style="background-color: #0f2744; padding: 24px; text-align: center;">

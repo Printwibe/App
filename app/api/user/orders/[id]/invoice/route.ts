@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getDatabase } from "@/lib/mongodb";
 import { generateInvoiceHTML } from "@/lib/invoice";
+import type { Order } from "@/lib/types";
 
 export async function GET(
   request: NextRequest,
@@ -15,7 +16,7 @@ export async function GET(
     }
 
     const db = await getDatabase();
-    const order = await db.collection("orders").findOne({
+    const order = await db.collection<Order>("orders").findOne({
       orderId: id,
       userId: user._id,
     });

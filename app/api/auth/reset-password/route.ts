@@ -1,8 +1,8 @@
-import crypto from "node:crypto"
 import { type NextRequest, NextResponse } from "next/server"
 import type { ObjectId } from "mongodb"
 import { getDatabase } from "@/lib/mongodb"
 import { hashPassword } from "@/lib/auth"
+import { hashResetToken } from "@/lib/password-reset"
 import { resetPasswordSchema } from "@/lib/validations"
 import { checkRateLimit, getIdentifier, rateLimits, getRateLimitHeaders } from "@/lib/rate-limit"
 import { logError, logWarning } from "@/lib/logger"
@@ -15,10 +15,6 @@ interface PasswordResetDoc {
   expiresAt: Date
   usedAt: Date | null
   createdAt: Date
-}
-
-function hashResetToken(rawToken: string): string {
-  return crypto.createHash("sha256").update(rawToken).digest("hex")
 }
 
 function validateTokenRecord(record: PasswordResetDoc | null): string | null {

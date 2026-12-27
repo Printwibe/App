@@ -2,6 +2,7 @@ import { connectDB, getDatabase } from "@/lib/mongodb"
 import { verifyAdminToken } from "@/lib/auth"
 import { restoreOrderStock } from "@/lib/checkout"
 import { sendOrderShippedEmail } from "@/lib/email"
+import { buildOrderLookupQuery } from "@/lib/orders"
 import { type NextRequest, NextResponse } from "next/server"
 import type { Order as OrderType } from "@/lib/types"
 import { ObjectId } from "mongodb"
@@ -34,9 +35,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     await connectDB()
     const db = await getDatabase()
-    const orderQuery = ObjectId.isValid(id)
-      ? { $or: [{ _id: new ObjectId(id) }, { orderId: id }] }
-      : { orderId: id }
+    const orderQuery = buildOrderLookupQuery(id)
 
     const orders = await db
       .collection<OrderType>("orders")
@@ -114,9 +113,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const db = await getDatabase()
 
     // Get the current order first
-    const orderQuery = ObjectId.isValid(id)
-      ? { $or: [{ _id: new ObjectId(id) }, { orderId: id }] }
-      : { orderId: id }
+    const orderQuery = buildOrderLookupQuery(id)
     const currentOrder = await db.collection<OrderType>("orders").findOne(orderQuery)
     if (!currentOrder) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 })
