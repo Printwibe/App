@@ -31,7 +31,7 @@ import {
 import { formatPrice } from "@/lib/utils";
 import type { CustomizationMode, ProductVariant } from "@/lib/types";
 
-const LOW_STOCK_THRESHOLD = 5;
+const DEFAULT_LOW_STOCK_THRESHOLD = 5;
 
 interface AdminProductRow {
   _id: string;
@@ -77,7 +77,7 @@ function getTotalStock(variants?: ProductVariant[]): number {
   return variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
 }
 
-function getStockBadge(totalStock: number) {
+function getStockBadge(totalStock: number, threshold: number) {
   if (totalStock <= 0) {
     return {
       label: "Out of stock",
@@ -85,7 +85,7 @@ function getStockBadge(totalStock: number) {
       isAlert: true,
     };
   }
-  if (totalStock <= LOW_STOCK_THRESHOLD) {
+  if (totalStock <= threshold) {
     return {
       label: `${totalStock} left`,
       className: "bg-amber-50 text-amber-800 border-amber-200",
@@ -102,6 +102,7 @@ function getStockBadge(totalStock: number) {
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<AdminProductRow[]>([]);
   const [categories, setCategories] = useState<AdminCategoryOption[]>([]);
+  const [lowStockThreshold, setLowStockThreshold] = useState<number>(DEFAULT_LOW_STOCK_THRESHOLD);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -115,11 +116,18 @@ export default function AdminProductsPage() {
         fetch("/api/v1/admin/products"),
         fetch("/api/v1/admin/categories"),
       ]);
-      const prodData = (await prodRes.json()) as { products?: AdminProductRow[]; error?: string };
+      const prodData = (await prodRes.json()) as {
+        products?: AdminProductRow[];
+        lowStockThreshold?: number;
+        error?: string;
+      };
       if (!prodRes.ok) {
         throw new Error(prodData.error || "Could not load products");
       }
       setProducts(prodData.products ?? []);
+      if (typeof prodData.lowStockThreshold === "number" && Number.isFinite(prodData.lowStockThreshold)) {
+        setLowStockThreshold(prodData.lowStockThreshold);
+      }
 
       if (catRes.ok) {
         const catData = (await catRes.json()) as { categories?: AdminCategoryOption[] };
@@ -153,8 +161,8 @@ export default function AdminProductsPage() {
   }, [products, searchQuery, categoryFilter]);
 
   const lowStockCount = useMemo(
-    () => products.filter((p) => getTotalStock(p.variants) <= LOW_STOCK_THRESHOLD).length,
-    [products]
+    () => products.filter((p) => getTotalStock(p.variants) <= lowStockThreshold).length,
+    [products, lowStockThreshold]
   );
 
   const toggleActive = async (product: AdminProductRow, nextActive: boolean) => {
@@ -350,7 +358,7 @@ export default function AdminProductsPage() {
                 <tbody className="divide-y divide-[#e2e8f0]">
                   {filteredProducts.map((product) => {
                     const totalStock = getTotalStock(product.variants);
-                    const stockBadge = getStockBadge(totalStock);
+                    const stockBadge = getStockBadge(totalStock, lowStockThreshold);
                     const mode: CustomizationMode =
                       product.resolvedCustomizationMode ??
                       (product.allowCustomization ? "upload_notes" : "none");
@@ -495,7 +503,7 @@ export default function AdminProductsPage() {
             <div className="divide-y divide-[#e2e8f0] md:hidden">
               {filteredProducts.map((product) => {
                 const totalStock = getTotalStock(product.variants);
-                const stockBadge = getStockBadge(totalStock);
+                const stockBadge = getStockBadge(totalStock, lowStockThreshold);
                 const mode: CustomizationMode =
                   product.resolvedCustomizationMode ??
                   (product.allowCustomization ? "upload_notes" : "none");

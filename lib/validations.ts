@@ -49,7 +49,7 @@ export const categoryAttributeDefSchema = z.object({
 export const previewTemplateSchema = z.object({
   id: z.string().trim().min(1).max(60),
   label: z.string().trim().min(1, "View label is required").max(60),
-  mockupUrl: z.string().trim().min(1, "Mockup image URL is required"),
+  mockupUrl: z.string().trim().optional().default(""),
   printArea: z.object({
     x: z.number().min(0).max(100),
     y: z.number().min(0).max(100),
