@@ -1,4 +1,63 @@
-export function generateInvoiceHTML(order: any, user: any) {
+function formatInvoiceVariant(variant: any): string {
+  if (!variant || typeof variant !== "object") return "Standard";
+  if (variant.attributes && typeof variant.attributes === "object") {
+    const entries = Object.entries(variant.attributes).filter(
+      ([, value]) =>
+        value !== undefined &&
+        value !== null &&
+        String(value).trim().length > 0,
+    );
+    if (entries.length > 0) {
+      return entries
+        .map(([key, value]) => `${key}: ${String(value).trim()}`)
+        .join(" · ");
+    }
+  }
+  const parts = [variant.size, variant.color]
+    .map((v) => (v !== undefined && v !== null ? String(v).trim() : ""))
+    .filter((v) => v.length > 0);
+  return parts.length > 0 ? parts.join(" / ") : "Standard";
+}
+
+export function generateInvoiceHTML(
+  order: any,
+  user: any,
+  settings?: Record<string, any> | null,
+) {
+  const storeName =
+    typeof settings?.storeName === "string" && settings.storeName.trim()
+      ? settings.storeName.trim()
+      : "PrintWibe";
+  const supportEmail =
+    typeof settings?.supportEmail === "string"
+      ? settings.supportEmail.trim()
+      : "";
+  const supportPhone =
+    typeof settings?.phone === "string" ? settings.phone.trim() : "";
+  const hasStreetAddress = Boolean(
+    settings?.address?.trim?.() ||
+      settings?.city?.trim?.() ||
+      settings?.state?.trim?.() ||
+      settings?.postalCode?.trim?.(),
+  );
+  const storeAddressParts = hasStreetAddress
+    ? [
+        settings?.address,
+        settings?.city,
+        settings?.state,
+        settings?.postalCode,
+        settings?.country,
+      ]
+        .map((p) => (typeof p === "string" ? p.trim() : ""))
+        .filter((p) => p.length > 0)
+    : [];
+  const storeContactLine = [
+    supportEmail ? `Email: ${supportEmail}` : "",
+    supportPhone ? `Phone: ${supportPhone}` : "",
+  ]
+    .filter(Boolean)
+    .join(" | ");
+
   const formatDate = (date: Date) => {
     return new Date(date).toLocaleDateString("en-IN", {
       day: "numeric",
@@ -142,8 +201,8 @@ export function generateInvoiceHTML(order: any, user: any) {
   <div class="invoice-container">
     <!-- Header -->
     <div class="header">
-      <h1>PrintWibe</h1>
-      <p class="tagline">Custom Print Solutions</p>
+      <h1>${storeName}</h1>
+      <p class="tagline">Wear Ideas | Built Excellence</p>
     </div>
 
     <!-- Invoice Info -->
@@ -192,7 +251,7 @@ export function generateInvoiceHTML(order: any, user: any) {
               ${item.name || "Product"}
               ${item.isCustomized ? '<br><span style="font-size: 12px; color: #666;">(Customized)</span>' : ""}
             </td>
-            <td>${item.variant?.size || "N/A"} / ${item.variant?.color || "N/A"}</td>
+            <td>${formatInvoiceVariant(item.variant)}</td>
             <td class="text-right">${item.quantity}</td>
             <td class="text-right">₹${Number(item.unitPrice || 0).toFixed(2)}</td>
             <td class="text-right">₹${Number(item.itemTotal || 0).toFixed(2)}</td>
@@ -254,8 +313,9 @@ export function generateInvoiceHTML(order: any, user: any) {
 
     <!-- Footer -->
     <div class="footer">
-      <p><strong>PrintWibe</strong> - Custom Print Solutions</p>
-      <p>Email: contact@printwibe.com | Phone: +91 XXX XXX XXXX</p>
+      <p><strong>${storeName}</strong> - Wear Ideas | Built Excellence</p>
+      ${storeContactLine ? `<p>${storeContactLine}</p>` : ""}
+      ${storeAddressParts.length > 0 ? `<p>${storeAddressParts.join(", ")}</p>` : ""}
       <p style="margin-top: 10px;">Thank you for your business!</p>
     </div>
   </div>

@@ -24,6 +24,8 @@ export interface OrderEmailData {
   customerEmail: string;
   customerName: string;
   total: number;
+  storeName?: string;
+  supportEmail?: string;
   items: Array<{
     name: string;
     quantity: number;
@@ -42,21 +44,15 @@ export interface OrderEmailData {
 }
 
 /**
- * Send order confirmation email to customer
+ * Build HTML for order confirmation email (exported for testing)
  */
-export async function sendOrderConfirmationEmail(data: OrderEmailData) {
-  try {
-    // Skip if email is not configured
-    if (!isEmailConfigured) {
-      console.warn(
-        "Email not configured. Skipping customer confirmation email. Set GMAIL_USER and GMAIL_PASSWORD to enable.",
-      );
-      return;
-    }
-
-    const itemsHtml = data.items
-      .map(
-        (item) => `
+export function buildOrderConfirmationEmailHtml(data: OrderEmailData): string {
+  const storeName = data.storeName?.trim() || "PrintWibe";
+  const supportEmail = data.supportEmail?.trim();
+  const hasCustomFees = data.items.some((i) => i.customizationFee > 0);
+  const itemsHtml = data.items
+    .map(
+      (item) => `
       <tr>
         <td style="padding: 10px; border-bottom: 1px solid #eee;">${
           item.name
@@ -68,38 +64,35 @@ export async function sendOrderConfirmationEmail(data: OrderEmailData) {
           2,
         )}</td>
         ${
-          item.customizationFee > 0
+          hasCustomFees
             ? `<td style="padding: 10px; border-bottom: 1px solid #eee; text-align: right;">₹${item.customizationFee.toFixed(
                 2,
               )}</td>`
             : ""
         }
-        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: right;">₹${
-          (item.unitPrice + item.customizationFee) * item.quantity
-        }</td>
+        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: right;">₹${(
+          (item.unitPrice + item.customizationFee) *
+          item.quantity
+        ).toFixed(2)}</td>
       </tr>
     `,
-      )
-      .join("");
+    )
+    .join("");
 
-    const mailOptions = {
-      from: `"PrintWibe" <${env.GMAIL_USER}>`,
-      to: data.customerEmail,
-      subject: `Order Confirmation - ${data.orderNumber}`,
-      html: `
+  return `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <div style="background-color: #f5f5f5; padding: 20px; text-align: center;">
-            <h1 style="color: #333; margin: 0;">Order Confirmed!</h1>
-            <p style="color: #666; margin: 5px 0;">Order #${
+          <div style="background-color: #0f2744; padding: 20px; text-align: center; color: white;">
+            <h1 style="margin: 0;">Order Confirmed!</h1>
+            <p style="color: #cbd5e1; margin: 5px 0;">${storeName} · Order #${
               data.orderNumber
             }</p>
           </div>
           
           <div style="padding: 20px; border: 1px solid #eee;">
-            <h2 style="color: #333; border-bottom: 2px solid #007bff; padding-bottom: 10px;">Order Details</h2>
+            <h2 style="color: #0f2744; border-bottom: 2px solid #009fe3; padding-bottom: 10px;">Order Details</h2>
             
             <p><strong>Dear ${data.customerName},</strong></p>
-            <p>Thank you for your order! We're excited to create your custom merchandise.</p>
+            <p>Thank you for your order! We're getting your ${storeName} order ready.</p>
             
             <h3 style="color: #333; margin-top: 20px;">Items Ordered:</h3>
             <table style="width: 100%; border-collapse: collapse;">
@@ -109,7 +102,7 @@ export async function sendOrderConfirmationEmail(data: OrderEmailData) {
                   <th style="padding: 10px; text-align: center; border-bottom: 2px solid #ddd;">Qty</th>
                   <th style="padding: 10px; text-align: right; border-bottom: 2px solid #ddd;">Price</th>
                   ${
-                    data.items.some((i) => i.customizationFee > 0)
+                    hasCustomFees
                       ? `<th style="padding: 10px; text-align: right; border-bottom: 2px solid #ddd;">Custom Fee</th>`
                       : ""
                   }
@@ -122,7 +115,7 @@ export async function sendOrderConfirmationEmail(data: OrderEmailData) {
             </table>
             
             <div style="margin-top: 20px; text-align: right;">
-              <h3 style="color: #007bff; font-size: 24px; margin: 10px 0;">Total: ₹${data.total.toFixed(
+              <h3 style="color: #0f2744; font-size: 24px; margin: 10px 0;">Total: ₹${data.total.toFixed(
                 2,
               )}</h3>
             </div>
@@ -156,16 +149,42 @@ export async function sendOrderConfirmationEmail(data: OrderEmailData) {
             
             <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee;">
               <p style="color: #666; font-size: 12px;">
-                If you have any questions about your order, please reply to this email or contact us at contact@printwibe.com
+                ${
+                  supportEmail
+                    ? `If you have any questions about your order, please reply to this email or contact us at ${supportEmail}.`
+                    : "If you have any questions about your order, please reply to this email."
+                }
               </p>
               <p style="color: #666; font-size: 12px;">
                 Best regards,<br>
-                <strong>The PrintWibe Team</strong>
+                <strong>The ${storeName} Team</strong><br>
+                <span>Wear Ideas | Built Excellence</span>
               </p>
             </div>
           </div>
         </div>
-      `,
+      `;
+}
+
+/**
+ * Send order confirmation email to customer
+ */
+export async function sendOrderConfirmationEmail(data: OrderEmailData) {
+  try {
+    // Skip if email is not configured
+    if (!isEmailConfigured) {
+      console.warn(
+        "Email not configured. Skipping customer confirmation email. Set GMAIL_USER and GMAIL_PASSWORD to enable.",
+      );
+      return;
+    }
+
+    const storeName = data.storeName?.trim() || "PrintWibe";
+    const mailOptions = {
+      from: `"${storeName}" <${env.GMAIL_USER}>`,
+      to: data.customerEmail,
+      subject: `Order Confirmation - ${data.orderNumber}`,
+      html: buildOrderConfirmationEmailHtml(data),
     };
 
     await transporter.sendMail(mailOptions);
@@ -216,9 +235,10 @@ export async function sendAdminOrderNotification(data: OrderEmailData) {
               )}</td>`
             : ""
         }
-        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: right;">₹${
-          (item.unitPrice + item.customizationFee) * item.quantity
-        }</td>
+        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: right;">₹${(
+          (item.unitPrice + item.customizationFee) *
+          item.quantity
+        ).toFixed(2)}</td>
       </tr>
     `,
       )
@@ -425,6 +445,8 @@ export interface OrderShippedEmailData {
   orderNumber: string;
   customerEmail: string;
   customerName: string;
+  storeName?: string;
+  supportEmail?: string;
   courierName?: string;
   trackingNumber?: string;
   trackingUrl?: string;
@@ -436,6 +458,8 @@ export interface OrderShippedEmailData {
 export function buildOrderShippedEmailHtml(
   data: OrderShippedEmailData,
 ): string {
+  const storeName = data.storeName?.trim() || "PrintWibe";
+  const supportEmail = data.supportEmail?.trim();
   const safeTrackingUrl =
     data.trackingUrl && /^https?:\/\//i.test(data.trackingUrl.trim())
       ? data.trackingUrl.trim()
@@ -451,12 +475,12 @@ export function buildOrderShippedEmailHtml(
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <div style="background-color: #0f2744; padding: 20px; text-align: center; color: white;">
             <h1 style="margin: 0;">Your Order Has Shipped!</h1>
-            <p style="margin: 6px 0 0; font-size: 16px;">Order #${data.orderNumber}</p>
+            <p style="margin: 6px 0 0; font-size: 16px;">${storeName} · Order #${data.orderNumber}</p>
           </div>
           
           <div style="padding: 20px; border: 1px solid #eee;">
             <p><strong>Dear ${data.customerName},</strong></p>
-            <p>Great news — your PrintWibe order is on its way!</p>
+            <p>Great news — your ${storeName} order is on its way!</p>
             
             ${
               hasTracking
@@ -491,11 +515,16 @@ export function buildOrderShippedEmailHtml(
             
             <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee;">
               <p style="color: #666; font-size: 12px;">
-                If you have any questions about your shipment, please reply to this email or contact us at contact@printwibe.com
+                ${
+                  supportEmail
+                    ? `If you have any questions about your shipment, please reply to this email or contact us at ${supportEmail}.`
+                    : "If you have any questions about your shipment, please reply to this email."
+                }
               </p>
               <p style="color: #666; font-size: 12px;">
                 Best regards,<br>
-                <strong>The PrintWibe Team</strong>
+                <strong>The ${storeName} Team</strong><br>
+                <span>Wear Ideas | Built Excellence</span>
               </p>
             </div>
           </div>

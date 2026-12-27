@@ -24,8 +24,10 @@ export async function GET(
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
+    const settings = await db.collection("settings").findOne({});
+
     // Generate HTML invoice
-    const invoiceHTML = generateInvoiceHTML(order, user);
+    const invoiceHTML = generateInvoiceHTML(order, user, settings);
 
     return new NextResponse(invoiceHTML, {
       headers: {
