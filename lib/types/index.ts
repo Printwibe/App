@@ -359,6 +359,12 @@ export interface Order {
     | "shipped"
     | "delivered"
     | "cancelled";
+  tracking?: {
+    courierName?: string;
+    trackingNumber?: string;
+    trackingUrl?: string;
+    updatedAt?: Date;
+  };
   subtotal: number;
   shipping: number;
   tax?: number;

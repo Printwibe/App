@@ -421,6 +421,116 @@ export async function sendContactNotificationEmail(data: {
   }
 }
 
+export interface OrderShippedEmailData {
+  orderNumber: string;
+  customerEmail: string;
+  customerName: string;
+  courierName?: string;
+  trackingNumber?: string;
+  trackingUrl?: string;
+}
+
+/**
+ * Build HTML for order shipped notification email (exported for testing)
+ */
+export function buildOrderShippedEmailHtml(
+  data: OrderShippedEmailData,
+): string {
+  const safeTrackingUrl =
+    data.trackingUrl && /^https?:\/\//i.test(data.trackingUrl.trim())
+      ? data.trackingUrl.trim()
+      : undefined;
+  const hasTracking = Boolean(
+    data.courierName || data.trackingNumber || safeTrackingUrl,
+  );
+  const orderPageUrl = `${
+    env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+  }/profile/orders/${encodeURIComponent(data.orderNumber)}`;
+
+  return `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <div style="background-color: #0f2744; padding: 20px; text-align: center; color: white;">
+            <h1 style="margin: 0;">Your Order Has Shipped!</h1>
+            <p style="margin: 6px 0 0; font-size: 16px;">Order #${data.orderNumber}</p>
+          </div>
+          
+          <div style="padding: 20px; border: 1px solid #eee;">
+            <p><strong>Dear ${data.customerName},</strong></p>
+            <p>Great news — your PrintWibe order is on its way!</p>
+            
+            ${
+              hasTracking
+                ? `
+              <div style="background-color: #f0f9ff; border: 1px solid #bae6fd; border-radius: 6px; padding: 15px; margin: 20px 0;">
+                <h3 style="color: #0f2744; margin: 0 0 10px;">Tracking Details</h3>
+                ${
+                  data.courierName
+                    ? `<p style="margin: 4px 0;"><strong>Courier:</strong> ${data.courierName}</p>`
+                    : ""
+                }
+                ${
+                  data.trackingNumber
+                    ? `<p style="margin: 4px 0;"><strong>Tracking / AWB Number:</strong> <span style="font-family: monospace;">${data.trackingNumber}</span></p>`
+                    : ""
+                }
+                ${
+                  safeTrackingUrl
+                    ? `<p style="margin: 12px 0 0;"><a href="${safeTrackingUrl}" style="background-color: #009fe3; color: white; padding: 10px 18px; text-decoration: none; border-radius: 5px; display: inline-block; font-weight: bold;">Track Shipment</a></p>`
+                    : ""
+                }
+              </div>
+            `
+                : ""
+            }
+            
+            <div style="margin-top: 20px;">
+              <a href="${orderPageUrl}" style="background-color: #0f2744; color: white; padding: 10px 18px; text-decoration: none; border-radius: 5px; display: inline-block;">
+                View Order Details
+              </a>
+            </div>
+            
+            <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee;">
+              <p style="color: #666; font-size: 12px;">
+                If you have any questions about your shipment, please reply to this email or contact us at contact@printwibe.com
+              </p>
+              <p style="color: #666; font-size: 12px;">
+                Best regards,<br>
+                <strong>The PrintWibe Team</strong>
+              </p>
+            </div>
+          </div>
+        </div>
+      `;
+}
+
+/**
+ * Send shipping notification email to customer
+ */
+export async function sendOrderShippedEmail(data: OrderShippedEmailData) {
+  try {
+    if (!isEmailConfigured) {
+      console.warn(
+        "Email not configured. Skipping shipping notification email. Set GMAIL_USER and GMAIL_PASSWORD to enable.",
+      );
+      return false;
+    }
+
+    const mailOptions = {
+      from: `"PrintWibe" <${env.GMAIL_USER}>`,
+      to: data.customerEmail,
+      subject: `Your Order Has Shipped - ${data.orderNumber}`,
+      html: buildOrderShippedEmailHtml(data),
+    };
+
+    await transporter.sendMail(mailOptions);
+    console.log(`✓ Shipping notification email sent to ${data.customerEmail}`);
+    return true;
+  } catch (error) {
+    console.error("Failed to send shipping notification email:", error);
+    return false;
+  }
+}
+
 /**
  * Send password reset link email to customer
  */

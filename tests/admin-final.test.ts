@@ -90,7 +90,7 @@ describe("Admin Overview, Settings, Legal Pages & Promo Codes (ticket #24)", () 
         },
       ]);
 
-      // Seed orders: 2 pending (new), 1 delivered
+      // Seed orders: 2 pending (legacy new), 2 confirmed (new), 2 delivered
       const now = Date.now();
       await db.collection("orders").insertMany(
         Array.from({ length: 6 }, (_, i) => ({
@@ -141,7 +141,7 @@ describe("Admin Overview, Settings, Legal Pages & Promo Codes (ticket #24)", () 
       assert.equal(res.status, 200);
       const data = await res.json();
 
-      assert.equal(data.counts.newOrders, 2);
+      assert.equal(data.counts.newOrders, 4);
       assert.equal(data.counts.pendingBulkInquiries, 3);
       assert.equal(data.counts.lowStockVariants, 3);
       assert.equal(data.counts.activeProducts, 2);
