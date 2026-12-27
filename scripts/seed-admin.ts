@@ -2,7 +2,8 @@ import { MongoClient } from "mongodb"
 import * as bcrypt from "bcryptjs"
 import { config } from "dotenv"
 
-// Load environment variables from .env file
+// Load environment variables from .env.local, then fallback to .env
+config({ path: ".env.local" })
 config()
 
 // Load environment variables - NO FALLBACKS for security
@@ -24,7 +25,7 @@ async function seedAdmin() {
     console.error("❌ Missing required environment variables:")
     missingVars.forEach(v => console.error(`   - ${v}`))
     console.log("\n⚠️  SECURITY: Never use hardcoded credentials!")
-    console.log("\nPlease set these in your .env file:")
+    console.log("\nPlease set these in your .env.local file:")
     console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
     console.log("MONGODB_URI=mongodb+srv://user:password@cluster.mongodb.net/printwibe")
     console.log("ADMIN_SEED_EMAIL=your-admin@email.com")
