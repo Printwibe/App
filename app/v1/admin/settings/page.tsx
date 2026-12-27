@@ -317,6 +317,20 @@ function AdminSettingsInner() {
     }
   };
 
+  const appendLegalSnippet = (snippet: string) => {
+    setLegalDrafts((prev) => {
+      const current = prev[activeLegalType].content;
+      const separator = current.trim().length > 0 ? "\n\n" : "";
+      return {
+        ...prev,
+        [activeLegalType]: {
+          ...prev[activeLegalType],
+          content: `${current}${separator}${snippet}`,
+        },
+      };
+    });
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -788,11 +802,44 @@ function AdminSettingsInner() {
               />
             </div>
 
-            <div>
-              <Label className="text-sm text-[#0f172a]">Content (HTML supported)</Label>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label className="text-sm text-[#0f172a]">Page Content</Label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => appendLegalSnippet("<h2>Section Title</h2>")}
+                    className="h-7 px-2 text-xs border-[#e2e8f0] bg-white text-[#0f2744]"
+                  >
+                    + Heading
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => appendLegalSnippet("<p>Write your policy details here.</p>")}
+                    className="h-7 px-2 text-xs border-[#e2e8f0] bg-white text-[#0f2744]"
+                  >
+                    + Paragraph
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      appendLegalSnippet("<ul>\n  <li>First point</li>\n  <li>Second point</li>\n</ul>")
+                    }
+                    className="h-7 px-2 text-xs border-[#e2e8f0] bg-white text-[#0f2744]"
+                  >
+                    + Bullet list
+                  </Button>
+                </div>
+              </div>
               <Textarea
                 rows={12}
-                className="mt-1.5 border-[#e2e8f0] font-mono text-xs"
+                className="border-[#e2e8f0] text-sm leading-relaxed"
                 value={legalDrafts[activeLegalType].content}
                 onChange={(e) =>
                   setLegalDrafts((prev) => ({
@@ -803,8 +850,11 @@ function AdminSettingsInner() {
                     },
                   }))
                 }
-                placeholder="<h2>Section heading</h2><p>Policy details...</p>"
+                placeholder="Write your policy details here, or use the quick buttons above to add headings, paragraphs, and bullet lists."
               />
+              <p className="text-[11px] text-[#64748b]">
+                Use the quick buttons above to insert headings, paragraphs, or bullet lists. Click Preview public page anytime to see how it looks to customers.
+              </p>
             </div>
 
             <div className="flex justify-end">
