@@ -248,7 +248,7 @@ export default function AdminProductsPage() {
             Manage pricing, stock, variants, and customization settings across your catalog.
           </p>
         </div>
-        <Button asChild className="bg-[#009fe3] hover:bg-[#008cc8] text-white shrink-0">
+        <Button asChild className="bg-[#0369a1] hover:bg-[#075985] text-white shrink-0">
           <Link href="/v1/admin/products/new">
             <Plus className="mr-1.5 h-4 w-4" />
             Add Product
@@ -331,7 +331,7 @@ export default function AdminProductsPage() {
               </p>
             </div>
             {products.length === 0 && (
-              <Button asChild className="bg-[#009fe3] hover:bg-[#008cc8] text-white">
+              <Button asChild className="bg-[#0369a1] hover:bg-[#075985] text-white">
                 <Link href="/v1/admin/products/new">
                   <Plus className="mr-1.5 h-4 w-4" />
                   Add Your First Product

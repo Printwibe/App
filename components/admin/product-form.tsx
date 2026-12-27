@@ -1151,7 +1151,7 @@ export function ProductForm({ product }: ProductFormProps) {
         <Button
           type="submit"
           disabled={saving}
-          className="bg-[#009fe3] hover:bg-[#008cc8] text-white min-w-[140px]"
+          className="bg-[#0369a1] hover:bg-[#075985] text-white min-w-[140px]"
         >
           {saving ? (
             <>

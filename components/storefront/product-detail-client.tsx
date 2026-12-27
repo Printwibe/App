@@ -688,7 +688,7 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
                   type="button"
                   onClick={handleDirectAddToCart}
                   disabled={isOutOfStock || isAdding}
-                  className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[#009fe3] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#0284c7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009fe3] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#475569]"
+                  className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0369a1] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#075985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009fe3] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#475569]"
                 >
                   {isAdding ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -707,7 +707,7 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
                   className={`inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-lg px-6 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009fe3] focus-visible:ring-offset-2 ${
                     isOutOfStock
                       ? "cursor-not-allowed bg-[#cbd5e1] text-[#475569]"
-                      : "bg-[#009fe3] text-white hover:bg-[#0284c7]"
+                      : "bg-[#0369a1] text-white hover:bg-[#075985]"
                   }`}
                 >
                   {resolvedMode === "live_preview" ? (

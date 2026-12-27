@@ -291,7 +291,7 @@ export function CartClient() {
         <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
           <Link
             href="/login"
-            className="inline-flex items-center justify-center rounded-lg bg-[#009fe3] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0284c7]"
+            className="inline-flex items-center justify-center rounded-lg bg-[#0369a1] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#075985]"
           >
             Sign In
           </Link>
@@ -318,7 +318,7 @@ export function CartClient() {
         </p>
         <Link
           href="/products"
-          className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#009fe3] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0284c7]"
+          className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#0369a1] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#075985]"
         >
           Shop Products
           <ArrowRight className="h-4 w-4" />
@@ -604,7 +604,7 @@ export function CartClient() {
           <button
             type="button"
             onClick={() => router.push("/checkout")}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#009fe3] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#0284c7]"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0369a1] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#075985]"
           >
             Proceed to Checkout
             <ArrowRight className="h-4 w-4" />

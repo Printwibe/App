@@ -143,7 +143,7 @@ export default async function HomePage() {
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 href="/products"
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#009fe3] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#008cc8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009fe3] focus-visible:ring-offset-2"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0369a1] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#075985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009fe3] focus-visible:ring-offset-2"
               >
                 <span>{settings.hero.primaryCta}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -272,7 +272,7 @@ export default async function HomePage() {
             </p>
             <Link
               href="/bulk-quote"
-              className="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-[#009fe3] px-5 text-sm font-semibold text-white hover:bg-[#008cc8]"
+              className="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-[#0369a1] px-5 text-sm font-semibold text-white hover:bg-[#075985]"
             >
               Request Bulk Quote
             </Link>
@@ -358,7 +358,7 @@ export default async function HomePage() {
           <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/bulk-quote"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#009fe3] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#008cc8]"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0369a1] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#075985]"
             >
               <span>Request Bulk Quote</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />

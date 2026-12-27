@@ -173,7 +173,7 @@ export default function AdminCategoriesPage() {
         </div>
         <Button
           asChild
-          className="bg-[#009fe3] hover:bg-[#008cc8] text-white shrink-0"
+          className="bg-[#0369a1] hover:bg-[#075985] text-white shrink-0"
         >
           <Link href="/v1/admin/categories/new">
             <Plus className="mr-1.5 h-4 w-4" />
@@ -210,7 +210,7 @@ export default function AdminCategoriesPage() {
                 Create your first category to start organizing your products and customization options.
               </p>
             </div>
-            <Button asChild className="bg-[#009fe3] hover:bg-[#008cc8] text-white">
+            <Button asChild className="bg-[#0369a1] hover:bg-[#075985] text-white">
               <Link href="/v1/admin/categories/new">
                 <Plus className="mr-1.5 h-4 w-4" />
                 New Category

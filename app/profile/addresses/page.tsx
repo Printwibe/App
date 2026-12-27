@@ -178,7 +178,7 @@ export default function AddressesPage() {
               setShowForm(true);
             }
           }}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#009fe3] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0284c7]"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0369a1] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#075985]"
         >
           <Plus className="h-3.5 w-3.5" />
           Add Address

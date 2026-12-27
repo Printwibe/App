@@ -178,7 +178,7 @@ export default function AdminDashboardPage() {
         <div className="flex flex-wrap gap-2">
           <Button
             asChild
-            className="bg-[#009fe3] hover:bg-[#0284c7] text-white font-medium"
+            className="bg-[#0369a1] hover:bg-[#075985] text-white font-medium"
           >
             <Link href="/v1/admin/products/new">
               <Plus className="h-4 w-4 mr-1.5" />

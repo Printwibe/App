@@ -197,12 +197,12 @@ export function SiteHeader({ initialSettings, initialCategories }: SiteHeaderPro
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search custom T-shirts, mugs, bottles, gifts..."
                   aria-label="Search products"
-                  className="h-10 w-full bg-transparent px-3.5 text-sm text-[#0f172a] placeholder:text-[#64748b] focus:outline-none"
+                  className="h-10 w-full bg-transparent px-3.5 text-sm text-[#0f172a] placeholder:text-[#475569] focus:outline-none"
                 />
                 <button
                   type="submit"
                   aria-label="Submit search"
-                  className="inline-flex h-10 w-11 shrink-0 items-center justify-center bg-[#009fe3] text-white transition-colors hover:bg-[#008cc8]"
+                  className="inline-flex h-10 w-11 shrink-0 items-center justify-center bg-[#0369a1] text-white transition-colors hover:bg-[#075985]"
                 >
                   <Search className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -234,7 +234,7 @@ export function SiteHeader({ initialSettings, initialCategories }: SiteHeaderPro
               >
                 <span className="relative inline-flex">
                   <ShoppingCart className="h-4 w-4 text-[#0f2744]" aria-hidden="true" />
-                  <span className="tabular-nums absolute -right-2.5 -top-2 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#009fe3] px-1 text-[10px] font-bold leading-none text-white">
+                  <span className="tabular-nums absolute -right-2.5 -top-2 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0369a1] px-1 text-[10px] font-bold leading-none text-white">
                     {cartCount > 99 ? "99+" : cartCount}
                   </span>
                 </span>
@@ -283,12 +283,12 @@ export function SiteHeader({ initialSettings, initialCategories }: SiteHeaderPro
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search custom products..."
                   aria-label="Search products"
-                  className="h-10 w-full bg-transparent px-3 text-sm text-[#0f172a] placeholder:text-[#64748b] focus:outline-none"
+                  className="h-10 w-full bg-transparent px-3 text-sm text-[#0f172a] placeholder:text-[#475569] focus:outline-none"
                 />
                 <button
                   type="submit"
                   aria-label="Submit search"
-                  className="inline-flex h-10 w-11 shrink-0 items-center justify-center bg-[#009fe3] text-white"
+                  className="inline-flex h-10 w-11 shrink-0 items-center justify-center bg-[#0369a1] text-white"
                 >
                   <Search className="h-4 w-4" aria-hidden="true" />
                 </button>

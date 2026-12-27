@@ -179,7 +179,7 @@ export default function PromoCodesPage() {
           }}
         >
           <DialogTrigger asChild>
-            <Button className="bg-[#009fe3] hover:bg-[#0284c7] text-white">
+            <Button className="bg-[#0369a1] hover:bg-[#075985] text-white">
               <Plus className="h-4 w-4 mr-1.5" />
               Add Promo Code
             </Button>
@@ -375,7 +375,7 @@ export default function PromoCodesPage() {
                 <Button
                   type="submit"
                   disabled={saving}
-                  className="bg-[#009fe3] hover:bg-[#0284c7] text-white"
+                  className="bg-[#0369a1] hover:bg-[#075985] text-white"
                 >
                   {saving ? (
                     <>

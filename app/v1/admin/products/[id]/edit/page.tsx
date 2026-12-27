@@ -56,7 +56,7 @@ export default function EditProductPage() {
         </Button>
         <div className="rounded-xl border border-[#e2e8f0] bg-white p-10 text-center space-y-3">
           <p className="text-sm font-medium text-red-700">{error || "Product not found"}</p>
-          <Button asChild className="bg-[#009fe3] hover:bg-[#008cc8] text-white">
+          <Button asChild className="bg-[#0369a1] hover:bg-[#075985] text-white">
             <Link href="/v1/admin/products">Go to Products</Link>
           </Button>
         </div>

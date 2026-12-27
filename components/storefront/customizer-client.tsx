@@ -865,7 +865,7 @@ export function CustomizerClient({
                   type="button"
                   disabled={isUploading}
                   onClick={() => fileInputRef.current?.click()}
-                  className="mt-4 inline-flex h-10 items-center justify-center rounded-lg border border-[#009fe3] bg-white px-4 text-sm font-semibold text-[#0369a1] transition-colors hover:bg-[#009fe3] hover:text-white disabled:opacity-50"
+                  className="mt-4 inline-flex h-10 items-center justify-center rounded-lg border border-[#009fe3] bg-white px-4 text-sm font-semibold text-[#0369a1] transition-colors hover:bg-[#0369a1] hover:text-white disabled:opacity-50"
                 >
                   Choose File
                 </button>
@@ -949,7 +949,7 @@ export function CustomizerClient({
                   type="button"
                   disabled={isUploading}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#009fe3] bg-[#f0f9ff] px-4 text-sm font-semibold text-[#0369a1] transition-colors hover:bg-[#009fe3] hover:text-white disabled:opacity-50"
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#009fe3] bg-[#f0f9ff] px-4 text-sm font-semibold text-[#0369a1] transition-colors hover:bg-[#0369a1] hover:text-white disabled:opacity-50"
                 >
                   {isUploading ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -1086,7 +1086,7 @@ export function CustomizerClient({
               type="button"
               onClick={handleSubmit}
               disabled={isSubmitting || isUploading || isOutOfStock}
-              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#009fe3] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#0284c7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009fe3] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#475569]"
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#0369a1] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#075985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009fe3] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#475569]"
             >
               {isSubmitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
