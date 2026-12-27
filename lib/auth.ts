@@ -42,6 +42,8 @@ export async function getCurrentUser(): Promise<User | null> {
     _id: { $eq: new (await import("mongodb")).ObjectId(decoded.userId) },
   })
 
+  if (!user || user.status === "inactive") return null
+
   return user
 }
 

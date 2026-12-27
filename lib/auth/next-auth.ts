@@ -49,6 +49,10 @@ export const authOptions: NextAuthOptions = {
           throw new Error("Invalid email or password")
         }
 
+        if (user.status === "inactive") {
+          throw new Error("Your account has been deactivated. Please contact support.")
+        }
+
         return {
           id: user._id.toString(),
           email: user.email,
@@ -75,6 +79,10 @@ export const authOptions: NextAuthOptions = {
           })
 
           if (existingUser) {
+            if (existingUser.status === "inactive") {
+              return false
+            }
+
             // Update last login and Google info if needed
             await db.collection<User>("users").updateOne(
               { email: email },

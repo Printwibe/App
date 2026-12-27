@@ -53,6 +53,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
     }
 
+    // Reject deactivated customer accounts
+    if (user.status === "inactive") {
+      return NextResponse.json(
+        { error: "Your account has been deactivated. Please contact support." },
+        { status: 403 }
+      )
+    }
+
     // Generate JWT token
     const token = generateToken(user._id!.toString(), user.role)
 

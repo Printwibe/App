@@ -2,11 +2,12 @@
 
 import type React from "react";
 import { useEffect, useState } from "react";
-import { Loader2, MapPin, Plus, Trash2 } from "lucide-react";
+import { Loader2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { INDIAN_STATES } from "@/components/storefront/indian-states";
 
 interface AddressItem {
+  _id?: string;
   type: "home" | "work" | "other";
   house: string;
   street: string;
@@ -17,29 +18,32 @@ interface AddressItem {
   isDefault: boolean;
 }
 
+const emptyForm: AddressItem = {
+  type: "home",
+  house: "",
+  street: "",
+  city: "",
+  state: "Maharashtra",
+  postalCode: "",
+  country: "India",
+  isDefault: false,
+};
+
 export default function AddressesPage() {
   const { toast } = useToast();
   const [addresses, setAddresses] = useState<AddressItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState<AddressItem>({
-    type: "home",
-    house: "",
-    street: "",
-    city: "",
-    state: "Maharashtra",
-    postalCode: "",
-    country: "India",
-    isDefault: false,
-  });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<AddressItem>(emptyForm);
 
   const loadAddresses = async () => {
     try {
-      const res = await fetch("/api/user/profile", { cache: "no-store" });
+      const res = await fetch("/api/user/addresses", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
-        setAddresses(Array.isArray(data.addresses) ? data.addresses : []);
+        setAddresses(Array.isArray(data) ? data : []);
       }
     } catch (err) {
       console.error("Failed to fetch addresses:", err);
@@ -52,30 +56,29 @@ export default function AddressesPage() {
     loadAddresses();
   }, []);
 
-  const persistAddresses = async (next: AddressItem[]) => {
-    setSaving(true);
-    try {
-      const res = await fetch("/api/user/profile", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ addresses: next }),
-      });
-      if (!res.ok) throw new Error("Save failed");
-      setAddresses(next);
-      return true;
-    } catch {
-      toast({
-        title: "Could not save addresses",
-        description: "Please try again.",
-        variant: "destructive",
-      });
-      return false;
-    } finally {
-      setSaving(false);
-    }
+  const resetForm = () => {
+    setForm(emptyForm);
+    setEditingId(null);
+    setShowForm(false);
   };
 
-  const handleAdd = async (e: React.FormEvent) => {
+  const handleEdit = (addr: AddressItem) => {
+    if (!addr._id) return;
+    setEditingId(addr._id);
+    setForm({
+      type: addr.type || "home",
+      house: addr.house || "",
+      street: addr.street || "",
+      city: addr.city || "",
+      state: addr.state || "Maharashtra",
+      postalCode: addr.postalCode || "",
+      country: addr.country || "India",
+      isDefault: Boolean(addr.isDefault),
+    });
+    setShowForm(true);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!/^\d{6}$/.test(form.postalCode.trim())) {
       toast({
@@ -85,41 +88,66 @@ export default function AddressesPage() {
       });
       return;
     }
-    const next = [...addresses];
-    const entry: AddressItem = {
-      ...form,
+
+    const payload = {
+      type: form.type,
+      house: form.house.trim(),
+      street: form.street.trim(),
+      city: form.city.trim(),
+      state: form.state,
       postalCode: form.postalCode.trim(),
       country: "India",
-      isDefault: next.length === 0 ? true : form.isDefault,
+      isDefault: editingId ? form.isDefault : addresses.length === 0 ? true : form.isDefault,
     };
-    if (entry.isDefault) {
-      next.forEach((a) => (a.isDefault = false));
-    }
-    next.push(entry);
-    const ok = await persistAddresses(next);
-    if (ok) {
-      setShowForm(false);
-      setForm({
-        type: "home",
-        house: "",
-        street: "",
-        city: "",
-        state: "Maharashtra",
-        postalCode: "",
-        country: "India",
-        isDefault: false,
+
+    setSaving(true);
+    try {
+      const url = editingId
+        ? `/api/user/addresses/${editingId}`
+        : "/api/user/addresses";
+      const method = editingId ? "PUT" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
       });
-      toast({ title: "Address added" });
+
+      if (!res.ok) throw new Error("Save failed");
+      await loadAddresses();
+      resetForm();
+      toast({ title: editingId ? "Address updated" : "Address added" });
+    } catch {
+      toast({
+        title: editingId ? "Could not update address" : "Could not save address",
+        description: "Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleDelete = async (index: number) => {
-    const next = addresses.filter((_, i) => i !== index);
-    if (next.length > 0 && !next.some((a) => a.isDefault)) {
-      next[0].isDefault = true;
+  const handleDelete = async (addr: AddressItem) => {
+    if (!addr._id) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/user/addresses/${addr._id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Delete failed");
+      await loadAddresses();
+      if (editingId === addr._id) resetForm();
+      toast({ title: "Address removed" });
+    } catch {
+      toast({
+        title: "Could not remove address",
+        description: "Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
     }
-    const ok = await persistAddresses(next);
-    if (ok) toast({ title: "Address removed" });
   };
 
   if (loading) {
@@ -141,7 +169,15 @@ export default function AddressesPage() {
         </div>
         <button
           type="button"
-          onClick={() => setShowForm((s) => !s)}
+          onClick={() => {
+            if (showForm && !editingId) {
+              resetForm();
+            } else {
+              setEditingId(null);
+              setForm(emptyForm);
+              setShowForm(true);
+            }
+          }}
           className="inline-flex items-center gap-1.5 rounded-lg bg-[#009fe3] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0284c7]"
         >
           <Plus className="h-3.5 w-3.5" />
@@ -151,11 +187,11 @@ export default function AddressesPage() {
 
       {showForm && (
         <form
-          onSubmit={handleAdd}
+          onSubmit={handleSubmit}
           className="rounded-xl border border-[#e2e8f0] bg-white p-5 sm:p-6"
         >
           <h3 className="mb-4 text-sm font-bold text-[#0f2744]">
-            New Shipping Address
+            {editingId ? "Edit Shipping Address" : "New Shipping Address"}
           </h3>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -258,17 +294,29 @@ export default function AddressesPage() {
             </div>
           </div>
 
+          <label className="mt-4 flex w-fit items-center gap-2 text-xs font-medium text-[#475569]">
+            <input
+              type="checkbox"
+              checked={form.isDefault}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, isDefault: e.target.checked }))
+              }
+              className="h-4 w-4 rounded border-[#cbd5e1] text-[#009fe3]"
+            />
+            Set as default delivery address
+          </label>
+
           <div className="mt-4 flex gap-2">
             <button
               type="submit"
               disabled={saving}
               className="rounded-lg bg-[#0f2744] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e3a5f] disabled:opacity-50"
             >
-              {saving ? "Saving…" : "Save Address"}
+              {saving ? "Saving…" : editingId ? "Update Address" : "Save Address"}
             </button>
             <button
               type="button"
-              onClick={() => setShowForm(false)}
+              onClick={resetForm}
               className="rounded-lg border border-[#e2e8f0] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f1f5f9]"
             >
               Cancel
@@ -291,7 +339,7 @@ export default function AddressesPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {addresses.map((addr, idx) => (
             <div
-              key={idx}
+              key={addr._id || idx}
               className="flex flex-col justify-between rounded-xl border border-[#e2e8f0] bg-white p-5"
             >
               <div>
@@ -313,15 +361,28 @@ export default function AddressesPage() {
                   {addr.country || "India"}
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => handleDelete(idx)}
-                className="mt-4 inline-flex w-fit items-center gap-1 text-xs font-medium text-[#64748b] hover:text-rose-700"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Remove
-              </button>
+              <div className="mt-4 flex items-center gap-4">
+                {addr._id && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => handleEdit(addr)}
+                    className="inline-flex w-fit items-center gap-1 text-xs font-medium text-[#0369a1] hover:text-[#0f2744]"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={saving || !addr._id}
+                  onClick={() => handleDelete(addr)}
+                  className="inline-flex w-fit items-center gap-1 text-xs font-medium text-[#64748b] hover:text-rose-700 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove
+                </button>
+              </div>
             </div>
           ))}
         </div>
