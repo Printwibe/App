@@ -9,6 +9,8 @@ import {
   Loader2,
   MapPin,
   Package,
+  Truck,
+  ExternalLink,
   XCircle,
 } from "lucide-react";
 import { formatInr } from "@/lib/storefront";
@@ -226,6 +228,49 @@ export default function OrderDetailPage({
             )}
           </div>
         </div>
+
+        {(order.tracking?.courierName ||
+          order.tracking?.trackingNumber ||
+          order.tracking?.trackingUrl) && (
+          <div className="mt-4 rounded-lg border border-[#bae6fd] bg-[#f0f9ff] p-4">
+            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#0369a1]">
+              <Truck className="h-3.5 w-3.5" />
+              Shipping &amp; Tracking
+            </p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-3 text-sm text-[#0f172a]">
+              <div className="space-y-0.5">
+                {order.tracking.courierName && (
+                  <p>
+                    <span className="text-[#475569]">Courier: </span>
+                    <span className="font-semibold">
+                      {order.tracking.courierName}
+                    </span>
+                  </p>
+                )}
+                {order.tracking.trackingNumber && (
+                  <p>
+                    <span className="text-[#475569]">Tracking / AWB: </span>
+                    <span className="font-mono font-semibold">
+                      {order.tracking.trackingNumber}
+                    </span>
+                  </p>
+                )}
+              </div>
+              {order.tracking.trackingUrl &&
+                /^https?:\/\//i.test(order.tracking.trackingUrl) && (
+                  <a
+                    href={order.tracking.trackingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#009fe3] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0284c7]"
+                  >
+                    Track Shipment
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Items */}

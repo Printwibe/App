@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { getCurrentUser } from "@/lib/auth";
 import { getDatabase } from "@/lib/mongodb";
 import {
   buildCategorySummary,
@@ -10,7 +11,7 @@ import { mergePublicSettings } from "@/lib/storefront";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { CustomizerClient } from "@/components/storefront/customizer-client";
 import type { StorefrontCategory, StorefrontProduct } from "@/components/storefront/types";
-import type { Category, Product } from "@/lib/types";
+import type { Cart, Category, Product } from "@/lib/types";
 import type { StoreSettings } from "@/app/api/v1/admin/settings/route";
 
 export const dynamic = "force-dynamic";
@@ -60,6 +61,24 @@ export default async function CustomizePage({ params, searchParams }: CustomizeP
 
   if (!product) {
     notFound();
+  }
+
+  let initialCustomization: Record<string, unknown> | null = null;
+  if (parsedEditIndex !== null && parsedEditIndex >= 0) {
+    const user = await getCurrentUser();
+    if (user?._id) {
+      const cart = await db.collection<Cart>("carts").findOne({ userId: user._id });
+      const editItem = cart?.items?.[parsedEditIndex];
+      if (
+        editItem &&
+        editItem.productId?.toString() === product._id?.toString() &&
+        editItem.customizationData
+      ) {
+        initialCustomization = JSON.parse(
+          JSON.stringify(editItem.customizationData)
+        ) as Record<string, unknown>;
+      }
+    }
   }
 
   const categoryDoc = await resolveCategoryForProduct(db, {
@@ -131,6 +150,7 @@ export default async function CustomizePage({ params, searchParams }: CustomizeP
         product={serializedProduct}
         initialSku={initialSku}
         editItemIndex={parsedEditIndex}
+        initialCustomization={initialCustomization}
       />
     </StorefrontShell>
   );

@@ -49,26 +49,17 @@ export function SiteHeader({ initialSettings, initialCategories }: SiteHeaderPro
   }, [initialSettings, initialCategories]);
 
   useEffect(() => {
-    const checkAuth = async () => {
-      try {
-        const res = await fetch("/api/auth/me");
-        if (res.ok) {
-          const data = await res.json();
-          setIsLoggedIn(true);
-          setUserName(data.user?.name || "");
-        } else {
-          setIsLoggedIn(false);
-          setUserName("");
-        }
-      } catch {
-        setIsLoggedIn(false);
-        setUserName("");
-      }
-    };
+    let active = true;
+    let loggedIn = false;
 
     const fetchCartCount = async () => {
+      if (!loggedIn) {
+        if (active) setCartCount(0);
+        return;
+      }
       try {
         const res = await fetch("/api/cart");
+        if (!active) return;
         if (res.ok) {
           const data = await res.json();
           const items = data.cart?.items || [];
@@ -81,18 +72,51 @@ export function SiteHeader({ initialSettings, initialCategories }: SiteHeaderPro
           setCartCount(0);
         }
       } catch {
+        if (active) setCartCount(0);
+      }
+    };
+
+    const checkAuth = async () => {
+      try {
+        const res = await fetch("/api/auth/me");
+        const data = res.ok ? await res.json() : null;
+        if (!active) return;
+        if (res.ok && data?.user) {
+          loggedIn = true;
+          setIsLoggedIn(true);
+          setUserName(data.user?.name || "");
+          await fetchCartCount();
+        } else {
+          loggedIn = false;
+          setIsLoggedIn(false);
+          setUserName("");
+          setCartCount(0);
+        }
+      } catch {
+        if (!active) return;
+        loggedIn = false;
+        setIsLoggedIn(false);
+        setUserName("");
         setCartCount(0);
       }
     };
 
-    checkAuth();
-    fetchCartCount();
+    const handleCartUpdated = () => {
+      if (loggedIn) {
+        void fetchCartCount();
+      } else {
+        void checkAuth();
+      }
+    };
+
+    void checkAuth();
 
     window.addEventListener("auth-change", checkAuth);
-    window.addEventListener("cart-updated", fetchCartCount);
+    window.addEventListener("cart-updated", handleCartUpdated);
     return () => {
+      active = false;
       window.removeEventListener("auth-change", checkAuth);
-      window.removeEventListener("cart-updated", fetchCartCount);
+      window.removeEventListener("cart-updated", handleCartUpdated);
     };
   }, []);
 
@@ -144,16 +168,17 @@ export function SiteHeader({ initialSettings, initialCategories }: SiteHeaderPro
                 className="flex shrink-0 items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009fe3] rounded-md"
               >
                 <img
-                  src="/brand/logo-emblem.png"
-                  alt="PrintWibe"
+                  src={settings?.logoUrl?.trim() || "/brand/logo-emblem.png"}
+                  alt={settings?.storeName || "PrintWibe"}
                   className="h-9 w-9 shrink-0 object-contain"
                 />
                 <div className="flex flex-col leading-none">
                   <span className="text-lg font-extrabold tracking-tight text-[#0f2744]">
                     print-wibe
                   </span>
-                  <span className="mt-0.5 font-devanagari text-[11px] font-medium text-[#475569]">
-                    प्रिंट-वाईब
+                  <span className="mt-0.5 text-[10px] font-medium text-[#475569]">
+                    <span className="font-devanagari text-[11px]">प्रिंट-वाईब</span>
+                    <span className="hidden sm:inline"> · Wear Ideas | Built Excellence</span>
                   </span>
                 </div>
               </Link>
@@ -204,7 +229,7 @@ export function SiteHeader({ initialSettings, initialCategories }: SiteHeaderPro
 
               <Link
                 href="/cart"
-                aria-label={`Cart (${cartCount} items)`}
+                aria-label={`Cart (${cartCount} ${cartCount === 1 ? "item" : "items"})`}
                 className="relative inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#0f2744] transition-colors hover:bg-[#f1f5f9] hover:text-[#0369a1] md:flex-col md:gap-0.5 md:px-3 md:py-1.5"
               >
                 <span className="relative inline-flex">

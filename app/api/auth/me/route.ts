@@ -1,15 +1,22 @@
-import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
+import { type NextRequest, NextResponse } from "next/server"
+import { getRequestUser } from "@/lib/checkout"
+import { getDatabase } from "@/lib/mongodb"
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const user = await getCurrentUser()
+    let user = null
+    const token = request.cookies.get("auth-token")?.value
+    if (token) {
+      const db = await getDatabase()
+      user = await getRequestUser(request, db)
+    }
 
     if (!user) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+      return NextResponse.json({ authenticated: false, user: null }, { status: 200 })
     }
 
     return NextResponse.json({
+      authenticated: true,
       user: {
         id: user._id,
         name: user.name,

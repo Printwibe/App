@@ -3,13 +3,25 @@ import Link from "next/link";
 import Image from "next/image";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { LoginForm } from "@/components/auth/login-form";
+import { isGoogleOAuthConfigured } from "@/lib/auth/next-auth";
+import { sanitizeNextUrl } from "@/lib/auth-redirect";
 
 export const metadata: Metadata = {
   title: "Sign In | PrintWibe",
   description: "Sign in to your PrintWibe account to manage orders, addresses, and custom designs.",
 };
 
-export default function LoginPage() {
+interface LoginPageProps {
+  searchParams: Promise<{ next?: string; error?: string }>;
+}
+
+export default async function LoginPage({ searchParams }: LoginPageProps) {
+  const params = await searchParams;
+  const nextUrl = sanitizeNextUrl(params?.next);
+  const errorCode = typeof params?.error === "string" ? params.error : undefined;
+  const registerHref =
+    nextUrl !== "/" ? `/register?next=${encodeURIComponent(nextUrl)}` : "/register";
+
   return (
     <StorefrontShell>
       <div className="flex min-h-[calc(100vh-12rem)] items-center justify-center bg-[#f1f5f9] px-4 py-12">
@@ -31,12 +43,16 @@ export default function LoginPage() {
             </p>
           </div>
 
-          <LoginForm />
+          <LoginForm
+            googleAuthEnabled={isGoogleOAuthConfigured()}
+            nextUrl={nextUrl}
+            errorCode={errorCode}
+          />
 
           <p className="mt-6 text-center text-sm text-[#475569]">
             Don&apos;t have an account?{" "}
             <Link
-              href="/register"
+              href={registerHref}
               className="font-semibold text-[#0369a1] hover:underline"
             >
               Create one

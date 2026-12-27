@@ -1,12 +1,23 @@
 import { connectDB, getDatabase } from "@/lib/mongodb"
 import { verifyAdminToken } from "@/lib/auth"
-import { Order } from "@/lib/models"
+import { restoreOrderStock } from "@/lib/checkout"
+import { sendOrderShippedEmail } from "@/lib/email"
+import { buildOrderLookupQuery } from "@/lib/orders"
 import { type NextRequest, NextResponse } from "next/server"
-import type { Product, Order as OrderType } from "@/lib/types"
+import type { Order as OrderType } from "@/lib/types"
 import { ObjectId } from "mongodb"
 
 const validStatuses = ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"]
 const validPaymentStatuses = ["pending", "paid", "failed"]
+
+function isValidHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+  } catch {
+    return false
+  }
+}
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -24,9 +35,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     await connectDB()
     const db = await getDatabase()
-    const orderQuery = ObjectId.isValid(id)
-      ? { $or: [{ _id: new ObjectId(id) }, { orderId: id }] }
-      : { orderId: id }
+    const orderQuery = buildOrderLookupQuery(id)
 
     const orders = await db
       .collection<OrderType>("orders")
@@ -96,7 +105,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const body = await req.json()
-    const { status, paymentStatus } = body
+    const { status, paymentStatus, tracking } = body
 
     const { id } = await params
 
@@ -104,14 +113,19 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const db = await getDatabase()
 
     // Get the current order first
-    const currentOrder = await db.collection<OrderType>("orders").findOne({ _id: new ObjectId(id) })
+    const orderQuery = buildOrderLookupQuery(id)
+    const currentOrder = await db.collection<OrderType>("orders").findOne(orderQuery)
     if (!currentOrder) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 })
     }
 
-    const updateData: any = {
+    const updateData: Record<string, unknown> = {
       updatedAt: new Date(),
     }
+    const unsetData: Record<string, "" | 1> = {}
+
+    let shouldRestoreStock = false
+    let transitionedToShipped = false
 
     // Handle order status changes with inventory management
     if (status && status !== currentOrder.orderStatus) {
@@ -121,30 +135,18 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
       const oldStatus = currentOrder.orderStatus
       updateData.orderStatus = status
+      if (status === "shipped" && oldStatus !== "shipped") {
+        transitionedToShipped = true
+      }
       
       // Auto-update payment status to paid when order is delivered
       if (status === "delivered") {
         updateData.paymentStatus = "paid"
       }
 
-      // Handle inventory changes based on status transitions
-      const productsCollection = db.collection<Product>("products")
-
       // If order is being cancelled, restore inventory
       if (status === "cancelled" && ["confirmed", "processing", "shipped"].includes(oldStatus)) {
-        for (const item of currentOrder.items) {
-          await productsCollection.updateOne(
-            {
-              _id: item.productId,
-              "variants.size": item.variant.size,
-              "variants.color": item.variant.color,
-            },
-            {
-              $inc: { "variants.$.stock": item.quantity },
-              $set: { updatedAt: new Date() },
-            }
-          )
-        }
+        shouldRestoreStock = true
       }
     }
 
@@ -154,45 +156,119 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         return NextResponse.json({ error: "Invalid payment status" }, { status: 400 })
       }
 
-      const oldPaymentStatus = currentOrder.paymentStatus
       updateData.paymentStatus = paymentStatus
 
       // If payment failed and order isn't cancelled, cancel order and restore inventory
       if (paymentStatus === "failed" && currentOrder.orderStatus !== "cancelled") {
         updateData.orderStatus = "cancelled"
-        
-        const productsCollection = db.collection<Product>("products")
-        for (const item of currentOrder.items) {
-          await productsCollection.updateOne(
-            {
-              _id: item.productId,
-              "variants.size": item.variant.size,
-              "variants.color": item.variant.color,
-            },
-            {
-              $inc: { "variants.$.stock": item.quantity },
-              $set: { updatedAt: new Date() },
-            }
-          )
+        if (["confirmed", "processing", "shipped"].includes(currentOrder.orderStatus)) {
+          shouldRestoreStock = true
         }
       }
     }
 
-    if (Object.keys(updateData).length === 1) {
+    // Handle optional courier/tracking details
+    let nextTracking: OrderType["tracking"] | undefined = currentOrder.tracking
+    if (tracking !== undefined) {
+      if (tracking === null) {
+        unsetData.tracking = ""
+        nextTracking = undefined
+      } else if (typeof tracking !== "object" || Array.isArray(tracking)) {
+        return NextResponse.json({ error: "Invalid tracking payload" }, { status: 400 })
+      } else {
+        const courierName =
+          typeof tracking.courierName === "string"
+            ? tracking.courierName.trim()
+            : (currentOrder.tracking?.courierName ?? "").trim()
+        const trackingNumber =
+          typeof tracking.trackingNumber === "string"
+            ? tracking.trackingNumber.trim()
+            : (currentOrder.tracking?.trackingNumber ?? "").trim()
+        const trackingUrl =
+          typeof tracking.trackingUrl === "string"
+            ? tracking.trackingUrl.trim()
+            : (currentOrder.tracking?.trackingUrl ?? "").trim()
+
+        if (trackingUrl && !isValidHttpUrl(trackingUrl)) {
+          return NextResponse.json(
+            { error: "Tracking URL must be a valid http:// or https:// URL" },
+            { status: 400 }
+          )
+        }
+
+        if (!courierName && !trackingNumber && !trackingUrl) {
+          unsetData.tracking = ""
+          nextTracking = undefined
+        } else {
+          const trackingObj: NonNullable<OrderType["tracking"]> = {
+            ...(courierName ? { courierName } : {}),
+            ...(trackingNumber ? { trackingNumber } : {}),
+            ...(trackingUrl ? { trackingUrl } : {}),
+            updatedAt: new Date(),
+          }
+          updateData.tracking = trackingObj
+          nextTracking = trackingObj
+        }
+      }
+    }
+
+    if (Object.keys(updateData).length === 1 && Object.keys(unsetData).length === 0) {
       return NextResponse.json({ error: "No valid update fields provided" }, { status: 400 })
     }
 
-    const order = await Order.findByIdAndUpdate(
-      id,
-      updateData,
-      { returnDocument: "after" },
-    )
+    const updateOps: Record<string, unknown> = { $set: updateData }
+    if (Object.keys(unsetData).length > 0) {
+      updateOps.$unset = unsetData
+    }
+
+    const order = await db
+      .collection<OrderType>("orders")
+      .findOneAndUpdate({ _id: currentOrder._id }, updateOps, { returnDocument: "after" })
 
     if (!order) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 })
     }
 
-    return NextResponse.json({ order, message: "Order status updated successfully" })
+    if (shouldRestoreStock && Array.isArray(currentOrder.items)) {
+      await restoreOrderStock(db, currentOrder.items)
+    }
+
+    // Best-effort shipping notification email when transitioning to "shipped"
+    if (transitionedToShipped && currentOrder.userId && ObjectId.isValid(String(currentOrder.userId))) {
+      try {
+        const customer = await db
+          .collection("users")
+          .findOne(
+            { _id: new ObjectId(String(currentOrder.userId)) },
+            { projection: { name: 1, email: 1 } }
+          )
+        if (customer?.email) {
+          const storeSettings = await db
+            .collection("settings")
+            .findOne({}, { projection: { storeName: 1, supportEmail: 1 } })
+          await sendOrderShippedEmail({
+            orderNumber: currentOrder.orderId,
+            customerEmail: String(customer.email),
+            customerName: String(customer.name || "Customer"),
+            storeName:
+              typeof storeSettings?.storeName === "string"
+                ? storeSettings.storeName
+                : undefined,
+            supportEmail:
+              typeof storeSettings?.supportEmail === "string"
+                ? storeSettings.supportEmail
+                : undefined,
+            courierName: nextTracking?.courierName,
+            trackingNumber: nextTracking?.trackingNumber,
+            trackingUrl: nextTracking?.trackingUrl,
+          })
+        }
+      } catch (emailError) {
+        console.error("Failed to trigger shipping notification email:", emailError)
+      }
+    }
+
+    return NextResponse.json({ order, message: "Order updated successfully" })
   } catch (error) {
     console.error("Update order error:", error)
     return NextResponse.json({ error: "Failed to update order" }, { status: 500 })

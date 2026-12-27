@@ -244,6 +244,32 @@ export function buildWhatsAppHref(whatsappNumber?: string, message?: string): st
   return base;
 }
 
+export function extractShippingConfig(payload: unknown): {
+  shippingCost: number;
+  freeShippingThreshold?: number;
+} {
+  const root = (payload ?? {}) as Record<string, unknown>;
+  const settings =
+    root.settings && typeof root.settings === "object"
+      ? (root.settings as Record<string, unknown>)
+      : root;
+  const rawCost = Number(settings.shippingCost);
+  const shippingCost =
+    settings.shippingCost !== undefined &&
+    settings.shippingCost !== null &&
+    Number.isFinite(rawCost)
+      ? Math.max(0, rawCost)
+      : 0;
+  const rawThreshold = Number(settings.freeShippingThreshold);
+  const freeShippingThreshold =
+    settings.freeShippingThreshold !== undefined &&
+    settings.freeShippingThreshold !== null &&
+    Number.isFinite(rawThreshold)
+      ? rawThreshold
+      : undefined;
+  return { shippingCost, freeShippingThreshold };
+}
+
 export function parseColorOption(raw: string): { name: string; hex?: string } {
   const idx = raw.indexOf(":");
   if (idx === -1) return { name: raw.trim() };

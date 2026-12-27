@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
       recentOrdersRaw,
       recentInquiriesRaw,
     ] = await Promise.all([
-      db.collection("orders").countDocuments({ orderStatus: "pending" }),
+      db.collection("orders").countDocuments({ orderStatus: { $in: ["confirmed", "pending"] } }),
       db.collection("bulkInquiries").countDocuments({ status: "new" }),
       db.collection("products").countDocuments({ isActive: true }),
       db

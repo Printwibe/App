@@ -6,19 +6,34 @@ import { ObjectId } from "mongodb"
 import { verifyPassword } from "@/lib/auth"
 import type { User } from "@/lib/types"
 
-export const authOptions: NextAuthOptions = {
-  providers: [
-    GoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID || "",
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
-      authorization: {
-        params: {
-          prompt: "consent",
-          access_type: "offline",
-          response_type: "code"
+export function isGoogleOAuthConfigured(): boolean {
+  return Boolean(
+    process.env.GOOGLE_CLIENT_ID &&
+      process.env.GOOGLE_CLIENT_SECRET &&
+      process.env.NEXTAUTH_SECRET
+  )
+}
+
+function buildProviders(): NextAuthOptions["providers"] {
+  const providers: NextAuthOptions["providers"] = []
+
+  if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+    providers.push(
+      GoogleProvider({
+        clientId: process.env.GOOGLE_CLIENT_ID,
+        clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+        authorization: {
+          params: {
+            prompt: "consent",
+            access_type: "offline",
+            response_type: "code"
+          }
         }
-      }
-    }),
+      })
+    )
+  }
+
+  providers.push(
     CredentialsProvider({
       name: "Credentials",
       credentials: {
@@ -49,6 +64,10 @@ export const authOptions: NextAuthOptions = {
           throw new Error("Invalid email or password")
         }
 
+        if (user.status === "inactive") {
+          throw new Error("Your account has been deactivated. Please contact support.")
+        }
+
         return {
           id: user._id.toString(),
           email: user.email,
@@ -57,7 +76,13 @@ export const authOptions: NextAuthOptions = {
         }
       }
     })
-  ],
+  )
+
+  return providers
+}
+
+export const authOptions: NextAuthOptions = {
+  providers: buildProviders(),
   callbacks: {
     async signIn({ user, account, profile }) {
       if (account?.provider === "google") {
@@ -75,6 +100,10 @@ export const authOptions: NextAuthOptions = {
           })
 
           if (existingUser) {
+            if (existingUser.status === "inactive") {
+              return false
+            }
+
             // Update last login and Google info if needed
             await db.collection<User>("users").updateOne(
               { email: email },

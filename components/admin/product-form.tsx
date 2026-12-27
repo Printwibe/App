@@ -55,6 +55,8 @@ interface ProductFormProps {
   product?: Product;
 }
 
+const MAX_VARIANT_COMBINATIONS = 200;
+
 const MODE_LABELS: Record<CustomizationMode, string> = {
   live_preview: "Live Preview (mockup canvas)",
   upload_notes: "Upload & Notes",
@@ -129,6 +131,8 @@ export function ProductForm({ product }: ProductFormProps) {
   const [isActive, setIsActive] = useState(product?.isActive ?? true);
   const [isFeatured, setIsFeatured] = useState(product?.isFeatured ?? false);
   const [images, setImages] = useState<string[]>(product?.images ?? []);
+  const [imageUrlInput, setImageUrlInput] = useState("");
+  const [variantNotice, setVariantNotice] = useState<string | null>(null);
   const [specValues, setSpecValues] = useState<Record<string, string | number>>(
     product?.attributes ?? {}
   );
@@ -244,6 +248,18 @@ export function ProductForm({ product }: ProductFormProps) {
     }
   };
 
+  const addImageUrl = () => {
+    const trimmed = imageUrlInput.trim();
+    if (!trimmed) return;
+    if (!/^https?:\/\//i.test(trimmed) && !trimmed.startsWith("/")) {
+      toast.error("Please enter a valid image URL starting with http://, https://, or /");
+      return;
+    }
+    setImages((prev) => [...prev, trimmed]);
+    setImageUrlInput("");
+    toast.success("Image URL added");
+  };
+
   const moveImage = (index: number, direction: -1 | 1) => {
     const target = index + direction;
     if (target < 0 || target >= images.length) return;
@@ -302,14 +318,19 @@ export function ProductForm({ product }: ProductFormProps) {
   };
 
   const handleGenerateCombinations = () => {
+    setVariantNotice(null);
     const optionFields = variantFields.filter((f) => f.options && f.options.length > 0);
     if (optionFields.length === 0) {
-      toast.error("Add dropdown or color options to this category first to auto-generate combinations.");
+      const msg = "Add dropdown or color options to this category first to auto-generate combinations.";
+      setVariantNotice(msg);
+      toast.error(msg);
       return;
     }
     const combos = cartesianProduct(optionFields.map((f) => f.options!));
-    if (combos.length > 80) {
-      toast.error(`Too many combinations (${combos.length}). Add fewer options or add rows manually.`);
+    if (combos.length > MAX_VARIANT_COMBINATIONS) {
+      const msg = `This category creates ${combos.length} combinations, which exceeds the auto-generate limit of ${MAX_VARIANT_COMBINATIONS}. Remove a few option choices in the category template or add only the variant rows you need below.`;
+      setVariantNotice(msg);
+      toast.error(msg);
       return;
     }
 
@@ -338,6 +359,7 @@ export function ProductForm({ product }: ProductFormProps) {
     });
 
     setVariants(generated);
+    setVariantNotice(`Generated ${generated.length} variant combinations.`);
     toast.success(`Generated ${generated.length} variant combinations`);
   };
 
@@ -592,6 +614,30 @@ export function ProductForm({ product }: ProductFormProps) {
                 Uploading...
               </div>
             )}
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Input
+              value={imageUrlInput}
+              onChange={(e) => setImageUrlInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addImageUrl();
+                }
+              }}
+              placeholder="Or paste an image URL (e.g. https://...)"
+              className="border-[#e2e8f0] bg-white text-xs h-9"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={addImageUrl}
+              className="h-9 shrink-0 border-[#e2e8f0] bg-white text-[#0f2744]"
+            >
+              Add URL
+            </Button>
           </div>
 
           {images.length > 0 && (
@@ -866,6 +912,12 @@ export function ProductForm({ product }: ProductFormProps) {
             </Button>
           </div>
         </div>
+
+        {variantNotice && (
+          <div className="rounded-lg border border-[#bae6fd] bg-[#f0f9ff] px-3.5 py-2.5 text-xs text-[#0c4a6e]">
+            {variantNotice}
+          </div>
+        )}
 
         <div className="overflow-x-auto rounded-lg border border-[#e2e8f0]">
           <table className="w-full text-sm">

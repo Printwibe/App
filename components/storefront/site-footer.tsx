@@ -34,13 +34,31 @@ export function SiteFooter({ initialSettings, initialCategories }: SiteFooterPro
     }
   }, [initialSettings, initialCategories]);
 
-  const addressParts = [
-    settings?.address,
-    settings?.city,
-    settings?.state,
-    settings?.postalCode,
-    settings?.country,
-  ].filter((part): part is string => Boolean(part && part.trim().length > 0));
+  const hasStreetAddress = Boolean(
+    settings?.address?.trim() ||
+      settings?.city?.trim() ||
+      settings?.state?.trim() ||
+      settings?.postalCode?.trim()
+  );
+
+  const addressParts = hasStreetAddress
+    ? [
+        settings?.address,
+        settings?.city,
+        settings?.state,
+        settings?.postalCode,
+        settings?.country,
+      ].filter((part): part is string => Boolean(part && part.trim().length > 0))
+    : [];
+
+  const socialLinks = [
+    { label: "Instagram", href: settings?.socialMedia?.instagram?.trim() },
+    { label: "Facebook", href: settings?.socialMedia?.facebook?.trim() },
+    { label: "Twitter", href: settings?.socialMedia?.twitter?.trim() },
+    { label: "LinkedIn", href: settings?.socialMedia?.linkedin?.trim() },
+  ].filter((item): item is { label: string; href: string } =>
+    Boolean(item.href && /^https?:\/\//i.test(item.href))
+  );
 
   const hasContactDetails = Boolean(
     settings?.supportEmail?.trim() ||
@@ -60,8 +78,8 @@ export function SiteFooter({ initialSettings, initialCategories }: SiteFooterPro
           <div className="space-y-4">
             <Link href="/" className="inline-flex items-center gap-2.5">
               <img
-                src="/brand/logo-emblem.png"
-                alt="PrintWibe"
+                src={settings?.logoUrl?.trim() || "/brand/logo-emblem.png"}
+                alt={settings?.storeName || "PrintWibe"}
                 className="h-9 w-9 rounded-md bg-white p-0.5 object-contain"
               />
               <div className="flex flex-col leading-none">
@@ -73,10 +91,28 @@ export function SiteFooter({ initialSettings, initialCategories }: SiteFooterPro
                 </span>
               </div>
             </Link>
+            <p className="text-xs font-semibold tracking-wide text-[#7dd3fc]">
+              Wear Ideas | Built Excellence
+            </p>
             <p className="text-sm leading-relaxed text-[#cbd5e1]">
               {settings?.aboutUs?.trim() ||
                 "Custom printing and personalized gifts delivered across India. Single orders and bulk corporate runs."}
             </p>
+            {socialLinks.length > 0 && (
+              <div className="flex flex-wrap gap-3 pt-1">
+                {socialLinks.map((social) => (
+                  <a
+                    key={social.label}
+                    href={social.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-medium text-[#cbd5e1] underline-offset-4 transition-colors hover:text-white hover:underline"
+                  >
+                    {social.label}
+                  </a>
+                ))}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2 pt-1">
               <span className="inline-flex items-center rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white">
                 Razorpay

@@ -15,7 +15,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { formatInr } from "@/lib/storefront";
+import { extractShippingConfig, formatInr } from "@/lib/storefront";
 import { isPdfUpload } from "@/lib/customization";
 import { useToast } from "@/hooks/use-toast";
 
@@ -126,13 +126,7 @@ export function CartClient() {
 
         if (settingsRes.ok) {
           const s = await settingsRes.json();
-          setShippingConfig({
-            shippingCost: typeof s.shippingCost === "number" ? s.shippingCost : 0,
-            freeShippingThreshold:
-              typeof s.freeShippingThreshold === "number"
-                ? s.freeShippingThreshold
-                : undefined,
-          });
+          setShippingConfig(extractShippingConfig(s));
         }
       } catch (err) {
         console.error("Failed to load cart:", err);
@@ -429,6 +423,18 @@ export function CartClient() {
                         </p>
                       )}
                     </div>
+                    {item.slug && (
+                      <Link
+                        href={`/products/${encodeURIComponent(item.slug)}/customize?editIndex=${index}${
+                          item.variant?.sku
+                            ? `&sku=${encodeURIComponent(item.variant.sku)}`
+                            : ""
+                        }`}
+                        className="shrink-0 rounded-md border border-[#009fe3] bg-white px-2.5 py-1 text-xs font-semibold text-[#0369a1] transition hover:bg-[#009fe3] hover:text-white"
+                      >
+                        Edit customization
+                      </Link>
+                    )}
                   </div>
                 )}
 

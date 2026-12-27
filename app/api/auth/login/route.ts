@@ -2,7 +2,6 @@ import { type NextRequest, NextResponse } from "next/server"
 import { getDatabase } from "@/lib/mongodb"
 import { verifyPassword, generateToken } from "@/lib/auth"
 import type { User } from "@/lib/types"
-import { cookies } from "next/headers"
 import { validateRequestBody } from "@/lib/validate"
 import { loginSchema } from "@/lib/validations"
 import { checkRateLimit, getIdentifier, rateLimits, getRateLimitHeaders } from "@/lib/rate-limit"
@@ -53,19 +52,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
     }
 
+    // Reject deactivated customer accounts
+    if (user.status === "inactive") {
+      return NextResponse.json(
+        { error: "Your account has been deactivated. Please contact support." },
+        { status: 403 }
+      )
+    }
+
     // Generate JWT token
     const token = generateToken(user._id!.toString(), user.role)
 
-    // Set cookie
-    const cookieStore = await cookies()
-    cookieStore.set("auth-token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-    })
-
-    return NextResponse.json({
+    const response = NextResponse.json({
       message: "Login successful",
       user: {
         id: user._id,
@@ -74,6 +72,16 @@ export async function POST(request: NextRequest) {
         role: user.role,
       },
     })
+
+    // Set cookie
+    response.cookies.set("auth-token", token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 60 * 60 * 24 * 7, // 7 days
+    })
+
+    return response
   } catch (error) {
     logError(error, { endpoint: "/api/auth/login" })
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })

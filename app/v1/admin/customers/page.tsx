@@ -27,9 +27,9 @@ import { formatDate } from "@/lib/utils";
 
 interface Customer {
   _id: string;
-  name: string;
-  email: string;
-  phone?: string;
+  name?: string | null;
+  email?: string | null;
+  phone?: string | null;
   status?: "active" | "inactive";
   role: string;
   createdAt: string;
@@ -68,9 +68,11 @@ export default function CustomersPage() {
   };
 
   const filteredCustomers = customers.filter((customer) => {
+    const q = searchTerm.toLowerCase();
     const matchesSearch =
-      customer.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      customer.email.toLowerCase().includes(searchTerm.toLowerCase());
+      (customer.name || "").toLowerCase().includes(q) ||
+      (customer.email || "").toLowerCase().includes(q) ||
+      (customer.phone || "").toLowerCase().includes(q);
     const matchesStatus =
       filterStatus === "all" ||
       (filterStatus === "active" &&
@@ -199,16 +201,18 @@ export default function CustomersPage() {
                 filteredCustomers.map((customer) => {
                   const isActive =
                     customer.status === "active" || !customer.status;
+                  const displayName =
+                    customer.name || customer.email || "Unnamed Customer";
                   return (
                     <tr
                       key={customer._id}
                       className="hover:bg-[#f8fafc] transition-colors"
                     >
                       <td className="py-3 px-4 font-medium text-[#0f2744]">
-                        {customer.name}
+                        {customer.name || "Unnamed Customer"}
                       </td>
                       <td className="py-3 px-4 text-[#475569]">
-                        {customer.email}
+                        {customer.email || "—"}
                       </td>
                       <td className="py-3 px-4 text-[#475569] tabular-nums">
                         {customer.phone || "—"}
@@ -237,7 +241,7 @@ export default function CustomersPage() {
                             onClick={() =>
                               router.push(`/v1/admin/customers/${customer._id}`)
                             }
-                            aria-label={`View ${customer.name}`}
+                            aria-label={`View ${displayName}`}
                           >
                             <Eye className="h-4 w-4" />
                           </Button>
@@ -249,12 +253,12 @@ export default function CustomersPage() {
                               onClick={() =>
                                 openConfirmDialog(
                                   customer._id,
-                                  customer.name,
+                                  displayName,
                                   "deactivate"
                                 )
                               }
                               disabled={actionLoading === customer._id}
-                              aria-label={`Deactivate ${customer.name}`}
+                              aria-label={`Deactivate ${displayName}`}
                             >
                               {actionLoading === customer._id ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -270,12 +274,12 @@ export default function CustomersPage() {
                               onClick={() =>
                                 openConfirmDialog(
                                   customer._id,
-                                  customer.name,
+                                  displayName,
                                   "activate"
                                 )
                               }
                               disabled={actionLoading === customer._id}
-                              aria-label={`Activate ${customer.name}`}
+                              aria-label={`Activate ${displayName}`}
                             >
                               {actionLoading === customer._id ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />

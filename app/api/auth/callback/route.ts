@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth/next-auth"
 import { getDatabase } from "@/lib/mongodb"
 import { generateToken } from "@/lib/auth"
+import { sanitizeNextUrl } from "@/lib/auth-redirect"
 import { cookies } from "next/headers"
 import type { User } from "@/lib/types"
 
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest) {
     const session = await getServerSession(authOptions)
 
     if (!session?.user?.email) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+      return NextResponse.redirect(new URL("/login?error=OAuthCallback", request.url))
     }
 
     // Get user from database
@@ -25,7 +26,11 @@ export async function GET(request: NextRequest) {
     })
 
     if (!user) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 })
+      return NextResponse.redirect(new URL("/login?error=OAuthCreateAccount", request.url))
+    }
+
+    if (user.status === "inactive") {
+      return NextResponse.redirect(new URL("/login?error=AccessDenied", request.url))
     }
 
     // Generate JWT token
@@ -41,8 +46,8 @@ export async function GET(request: NextRequest) {
       path: "/",
     })
 
-    // Redirect to home page
-    return NextResponse.redirect(new URL("/", request.url))
+    const nextUrl = sanitizeNextUrl(request.nextUrl.searchParams.get("next"))
+    return NextResponse.redirect(new URL(nextUrl, request.url))
   } catch (error) {
     console.error("OAuth callback error:", error)
     return NextResponse.redirect(new URL("/login?error=callback_error", request.url))
