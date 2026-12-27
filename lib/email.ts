@@ -420,3 +420,65 @@ export async function sendContactNotificationEmail(data: {
     return false;
   }
 }
+
+/**
+ * Send password reset link email to customer
+ */
+export async function sendPasswordResetEmail(data: {
+  email: string;
+  name?: string | null;
+  resetUrl: string;
+  expiresInMinutes?: number;
+}) {
+  try {
+    if (!isEmailConfigured) {
+      console.warn(
+        "Email not configured. Skipping password reset email. Set GMAIL_USER and GMAIL_PASSWORD to enable.",
+      );
+      return false;
+    }
+
+    const expiryMinutes = data.expiresInMinutes ?? 60;
+    const greetingName = data.name?.trim() || "Customer";
+
+    const mailOptions = {
+      from: `"PrintWibe" <${env.GMAIL_USER}>`,
+      to: data.email,
+      subject: "Reset your PrintWibe password",
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #0f2744;">
+          <div style="background-color: #0f2744; padding: 24px; text-align: center;">
+            <h1 style="color: #ffffff; margin: 0; font-size: 22px;">PrintWibe</h1>
+            <p style="color: #cbd5e1; margin: 6px 0 0; font-size: 13px;">Password Reset Request</p>
+          </div>
+          <div style="padding: 24px; border: 1px solid #e2e8f0; border-top: none; background-color: #ffffff;">
+            <p style="margin-top: 0;">Hi ${greetingName},</p>
+            <p>We received a request to reset the password for your PrintWibe account. Click the button below to choose a new password:</p>
+            <div style="margin: 28px 0; text-align: center;">
+              <a href="${data.resetUrl}" style="background-color: #009fe3; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block;">
+                Reset Password
+              </a>
+            </div>
+            <p style="font-size: 13px; color: #475569;">
+              This link will expire in ${expiryMinutes} minutes and can only be used once. If the button above doesn't work, copy and paste this URL into your browser:
+            </p>
+            <p style="font-size: 12px; color: #0369a1; word-break: break-all;">${data.resetUrl}</p>
+            <p style="font-size: 13px; color: #475569; margin-top: 24px;">
+              If you didn't request a password reset, you can safely ignore this email — your password will stay unchanged.
+            </p>
+            <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b;">
+              <strong>The PrintWibe Team</strong>
+            </div>
+          </div>
+        </div>
+      `,
+    };
+
+    await transporter.sendMail(mailOptions);
+    console.log(`✓ Password reset email sent to ${data.email}`);
+    return true;
+  } catch (error) {
+    console.error("Failed to send password reset email:", error);
+    return false;
+  }
+}

@@ -32,7 +32,19 @@ export async function GET(request: NextRequest) {
 
     const db = await getDatabase();
     const productsCollection = db.collection<Product>("products");
-    const categories = await db.collection<Category>("categories").find({}).toArray();
+    const [categories, settingsDoc] = await Promise.all([
+      db.collection<Category>("categories").find({}).toArray(),
+      db.collection<{ lowStockThreshold?: number }>("settings").findOne(
+        {},
+        { projection: { lowStockThreshold: 1 } }
+      ),
+    ]);
+    const lowStockThreshold =
+      typeof settingsDoc?.lowStockThreshold === "number" &&
+      Number.isFinite(settingsDoc.lowStockThreshold) &&
+      settingsDoc.lowStockThreshold >= 0
+        ? Math.floor(settingsDoc.lowStockThreshold)
+        : 5;
 
     const catById = new Map<string, Category>();
     const catBySlug = new Map<string, Category>();
@@ -104,6 +116,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       products,
+      lowStockThreshold,
       pagination: {
         total,
         page,

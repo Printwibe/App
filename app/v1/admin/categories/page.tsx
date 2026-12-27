@@ -207,7 +207,7 @@ export default function AdminCategoriesPage() {
             <div className="space-y-1">
               <p className="text-base font-semibold text-[#0f2744]">No categories yet</p>
               <p className="text-sm text-[#475569]">
-                Create your first category or run the category seed script to load the 7 starting groups.
+                Create your first category to start organizing your products and customization options.
               </p>
             </div>
             <Button asChild className="bg-[#009fe3] hover:bg-[#008cc8] text-white">

@@ -77,7 +77,7 @@ export function normalizePreviewTemplates(templates?: PreviewTemplate[]): Previe
     return {
       id,
       label: tpl.label.trim() || `View ${idx + 1}`,
-      mockupUrl: tpl.mockupUrl.trim(),
+      mockupUrl: (tpl.mockupUrl ?? "").trim(),
       printArea: {
         x: Math.max(0, Math.min(100, tpl.printArea.x)),
         y: Math.max(0, Math.min(100, tpl.printArea.y)),

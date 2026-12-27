@@ -11,6 +11,7 @@ import { ToastProvider } from "@/components/toast/toast-provider";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as SonnerToaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/components/auth/auth-provider";
+import { isGoogleOAuthConfigured } from "@/lib/auth/next-auth";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -165,7 +166,7 @@ export default function RootLayout({
         />
       </head>
       <body className="font-sans antialiased bg-background text-foreground" suppressHydrationWarning>
-        <AuthProvider>
+        <AuthProvider enabled={isGoogleOAuthConfigured()}>
           <ToastProvider>{children}</ToastProvider>
         </AuthProvider>
         <Toaster />
