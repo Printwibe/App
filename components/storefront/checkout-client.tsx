@@ -14,7 +14,7 @@ import {
   Tag,
   X,
 } from "lucide-react";
-import { formatInr } from "@/lib/storefront";
+import { extractShippingConfig, formatInr } from "@/lib/storefront";
 import { useToast } from "@/hooks/use-toast";
 import { INDIAN_STATES } from "./indian-states";
 import type { CartClientItem } from "./cart-client";
@@ -38,6 +38,12 @@ declare global {
   interface Window {
     Razorpay?: new (options: Record<string, unknown>) => {
       open: () => void;
+      on?: (
+        event: string,
+        handler: (response: {
+          error?: { description?: string; reason?: string };
+        }) => void
+      ) => void;
     };
   }
 }
@@ -104,6 +110,7 @@ export function CheckoutClient() {
     country: "India",
   });
   const [addressError, setAddressError] = useState("");
+  const [checkoutError, setCheckoutError] = useState("");
 
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState<{
@@ -149,12 +156,9 @@ export function CheckoutClient() {
 
         if (settingsRes.ok) {
           const s = await settingsRes.json();
-          setShippingCost(typeof s.shippingCost === "number" ? s.shippingCost : 0);
-          setFreeShippingThreshold(
-            typeof s.freeShippingThreshold === "number"
-              ? s.freeShippingThreshold
-              : undefined
-          );
+          const cfg = extractShippingConfig(s);
+          setShippingCost(cfg.shippingCost);
+          setFreeShippingThreshold(cfg.freeShippingThreshold);
         }
 
         if (profileRes.ok) {
@@ -323,11 +327,14 @@ export function CheckoutClient() {
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCheckoutError("");
     if (!validateAddress()) return;
     if (noPaymentMethodsEnabled) {
+      const msg = "No payment method is currently enabled.";
+      setCheckoutError(msg);
       toast({
         title: "Payments unavailable",
-        description: "No payment method is currently enabled.",
+        description: msg,
         variant: "destructive",
       });
       return;
@@ -386,10 +393,12 @@ export function CheckoutClient() {
               razorpaySignature: response.razorpay_signature,
             });
           } catch (err) {
+            const msg =
+              err instanceof Error ? err.message : "Please contact support.";
+            setCheckoutError(msg);
             toast({
               title: "Payment verification failed",
-              description:
-                err instanceof Error ? err.message : "Please contact support.",
+              description: msg,
               variant: "destructive",
             });
             setSubmitting(false);
@@ -399,12 +408,27 @@ export function CheckoutClient() {
           ondismiss: () => setSubmitting(false),
         },
       });
+      rzp.on?.("payment.failed", (response) => {
+        const msg =
+          response?.error?.description ||
+          response?.error?.reason ||
+          "Razorpay payment failed. Please try again.";
+        setCheckoutError(msg);
+        toast({
+          title: "Payment failed",
+          description: msg,
+          variant: "destructive",
+        });
+        setSubmitting(false);
+      });
       rzp.open();
     } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Could not place your order.";
+      setCheckoutError(msg);
       toast({
         title: "Checkout error",
-        description:
-          err instanceof Error ? err.message : "Could not place your order.",
+        description: msg,
         variant: "destructive",
       });
       setSubmitting(false);
@@ -866,6 +890,15 @@ export function CheckoutClient() {
               </p>
             </div>
           </div>
+
+          {checkoutError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+            >
+              {checkoutError}
+            </div>
+          )}
 
           <button
             type="submit"

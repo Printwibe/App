@@ -17,8 +17,13 @@ export function Header() {
       const response = await fetch("/api/auth/me")
       if (response.ok) {
         const data = await response.json()
-        setIsLoggedIn(true)
-        setUserName(data.user.name)
+        if (data?.user) {
+          setIsLoggedIn(true)
+          setUserName(data.user.name)
+        } else {
+          setIsLoggedIn(false)
+          setUserName("")
+        }
       } else {
         setIsLoggedIn(false)
         setUserName("")
