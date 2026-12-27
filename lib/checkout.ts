@@ -44,9 +44,11 @@ export async function getRequestUser(
   if (token) {
     const decoded = verifyToken(token);
     if (!decoded?.userId || !ObjectId.isValid(decoded.userId)) return null;
-    return db
+    const user = await db
       .collection<User>("users")
       .findOne({ _id: new ObjectId(decoded.userId) });
+    if (!user || user.status === "inactive") return null;
+    return user;
   }
   return getCurrentUser();
 }
