@@ -5,6 +5,7 @@ import {
   type BlobPutFn,
   validateUploadFile,
 } from "@/lib/customization";
+import { saveLocalUpload, shouldUseLocalUploadFallback } from "@/lib/local-upload";
 import {
   checkRateLimit,
   getIdentifier,
@@ -55,11 +56,18 @@ export async function POST(request: NextRequest) {
     const sanitizedFilename = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const blobPath = `bulk-quotes/${timestamp}-${randomSuffix}-${sanitizedFilename}`;
 
-    const putFn: BlobPutFn = getBulkUploadBlobHandler() ?? put;
-    const blob = await putFn(blobPath, file, {
-      access: "public",
-      contentType: validation.normalizedMimeType || file.type,
-    });
+    const overridePut = getBulkUploadBlobHandler();
+    const blob = overridePut
+      ? await overridePut(blobPath, file, {
+          access: "public",
+          contentType: validation.normalizedMimeType || file.type,
+        })
+      : shouldUseLocalUploadFallback()
+        ? await saveLocalUpload(blobPath, file)
+        : await (put as BlobPutFn)(blobPath, file, {
+            access: "public",
+            contentType: validation.normalizedMimeType || file.type,
+          });
 
     const contentType = validation.normalizedMimeType || file.type;
 
