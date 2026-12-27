@@ -18,8 +18,10 @@ import {
   AlertCircle,
   Palette,
   Info,
+  Truck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -150,6 +152,12 @@ interface OrderData {
     method?: "upi" | "qr";
   };
   orderStatus?: string;
+  tracking?: {
+    courierName?: string;
+    trackingNumber?: string;
+    trackingUrl?: string;
+    updatedAt?: string;
+  };
   subtotal?: number;
   shipping?: number;
   discount?: number;
@@ -301,9 +309,13 @@ export default function OrderPrintSheetPage() {
   const [order, setOrder] = useState<OrderData | null>(null);
   const [status, setStatus] = useState("");
   const [paymentStatus, setPaymentStatus] = useState("");
+  const [courierName, setCourierName] = useState("");
+  const [trackingNumber, setTrackingNumber] = useState("");
+  const [trackingUrl, setTrackingUrl] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSavingStatus, setIsSavingStatus] = useState(false);
   const [isSavingPayment, setIsSavingPayment] = useState(false);
+  const [isSavingTracking, setIsSavingTracking] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -319,6 +331,9 @@ export default function OrderPrintSheetPage() {
           setOrder(data.order);
           setStatus(data.order.orderStatus || "pending");
           setPaymentStatus(data.order.paymentStatus || "pending");
+          setCourierName(data.order.tracking?.courierName || "");
+          setTrackingNumber(data.order.tracking?.trackingNumber || "");
+          setTrackingUrl(data.order.tracking?.trackingUrl || "");
           return;
         }
       }
@@ -397,6 +412,45 @@ export default function OrderPrintSheetPage() {
       showToast("error", "Error updating payment status.");
     } finally {
       setIsSavingPayment(false);
+    }
+  };
+
+  const handleTrackingUpdate = async () => {
+    if (!order) return;
+    const trimmedUrl = trackingUrl.trim();
+    if (trimmedUrl && !/^https?:\/\//i.test(trimmedUrl)) {
+      showToast("error", "Tracking URL must start with http:// or https://");
+      return;
+    }
+    setIsSavingTracking(true);
+    try {
+      const res = await fetch(`/api/v1/admin/orders/${order._id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tracking: {
+            courierName: courierName.trim(),
+            trackingNumber: trackingNumber.trim(),
+            trackingUrl: trimmedUrl,
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast("error", data.error || "Failed to save tracking details.");
+        return;
+      }
+      setOrder((prev) =>
+        prev ? { ...prev, tracking: data.order?.tracking } : prev
+      );
+      setCourierName(data.order?.tracking?.courierName || "");
+      setTrackingNumber(data.order?.tracking?.trackingNumber || "");
+      setTrackingUrl(data.order?.tracking?.trackingUrl || "");
+      showToast("success", "Tracking details saved.");
+    } catch {
+      showToast("error", "Error saving tracking details.");
+    } finally {
+      setIsSavingTracking(false);
     }
   };
 
@@ -495,10 +549,14 @@ export default function OrderPrintSheetPage() {
             size="sm"
             className="border-[#e2e8f0] bg-white text-[#0f2744]"
           >
-            <Link href={`/profile/orders/${order.orderId}/invoice`} target="_blank">
+            <a
+              href={`/api/v1/admin/orders/${encodeURIComponent(order.orderId)}/invoice`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               <FileText className="mr-1.5 h-4 w-4" />
               Invoice
-            </Link>
+            </a>
           </Button>
           <Button
             size="sm"
@@ -820,6 +878,103 @@ export default function OrderPrintSheetPage() {
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Shipping & Tracking */}
+          <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-sm space-y-3 print:shadow-none">
+            <div className="flex items-center gap-2 text-sm font-bold text-[#0f2744]">
+              <Truck className="h-4 w-4 text-[#0369a1]" />
+              Shipping &amp; Tracking
+            </div>
+
+            <div className="space-y-3 print:hidden">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-[#475569]">
+                  Courier Name
+                </label>
+                <Input
+                  value={courierName}
+                  onChange={(e) => setCourierName(e.target.value)}
+                  placeholder="e.g. Delhivery, Blue Dart, DTDC"
+                  className="border-[#e2e8f0] bg-white text-sm"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-[#475569]">
+                  Tracking / AWB Number
+                </label>
+                <Input
+                  value={trackingNumber}
+                  onChange={(e) => setTrackingNumber(e.target.value)}
+                  placeholder="e.g. 1234567890"
+                  className="border-[#e2e8f0] bg-white font-mono text-sm"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-[#475569]">
+                  Tracking URL
+                </label>
+                <Input
+                  type="url"
+                  value={trackingUrl}
+                  onChange={(e) => setTrackingUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="border-[#e2e8f0] bg-white text-sm"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                {order.tracking?.trackingUrl &&
+                /^https?:\/\//i.test(order.tracking.trackingUrl) ? (
+                  <a
+                    href={order.tracking.trackingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0369a1] hover:underline"
+                  >
+                    Open tracking link
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : (
+                  <span className="text-[11px] text-[#64748b]">Optional</span>
+                )}
+                <Button
+                  size="sm"
+                  disabled={isSavingTracking}
+                  onClick={() => void handleTrackingUpdate()}
+                  className="bg-[#0f2744] text-white hover:bg-[#1e3a5f]"
+                >
+                  {isSavingTracking ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    "Save Tracking"
+                  )}
+                </Button>
+              </div>
+            </div>
+
+            <div className="hidden print:block space-y-1 text-sm text-[#334155]">
+              {order.tracking?.courierName ||
+              order.tracking?.trackingNumber ||
+              order.tracking?.trackingUrl ? (
+                <>
+                  {order.tracking.courierName && (
+                    <p>Courier: {order.tracking.courierName}</p>
+                  )}
+                  {order.tracking.trackingNumber && (
+                    <p className="font-mono">
+                      AWB: {order.tracking.trackingNumber}
+                    </p>
+                  )}
+                  {order.tracking.trackingUrl && (
+                    <p className="text-xs break-all">
+                      {order.tracking.trackingUrl}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="text-xs text-[#64748b]">No tracking added.</p>
+              )}
+            </div>
           </div>
 
           {/* Customer */}
