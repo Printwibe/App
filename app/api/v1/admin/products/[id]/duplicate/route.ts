@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDatabase } from "@/lib/mongodb";
+import { ensureIndexes, isDuplicate } from "@/lib/indexes";
 import { requireAdmin } from "@/lib/admin-auth";
 import {
   generateUniqueProductSlug,
@@ -74,6 +75,7 @@ export async function POST(
       updatedAt: now,
     };
 
+    await ensureIndexes(db);
     const result = await productsCollection.insertOne(duplicateDoc);
 
     return NextResponse.json(
@@ -85,6 +87,12 @@ export async function POST(
       { status: 201 }
     );
   } catch (error) {
+    if (isDuplicate(error, "slug")) {
+      return NextResponse.json(
+        { error: "A product with this URL slug already exists. Please try again." },
+        { status: 409 }
+      );
+    }
     console.error("Admin product duplicate error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
+import { isDuplicate } from "@/lib/indexes";
 import { requireAdmin } from "@/lib/admin-auth";
 import type { PromoCode } from "@/lib/types";
 import { ObjectId } from "mongodb";
@@ -75,6 +76,9 @@ export async function PUT(
 
     return NextResponse.json({ message: "Promo code updated successfully" });
   } catch (error) {
+    if (isDuplicate(error, "code")) {
+      return NextResponse.json({ error: "Promo code already exists" }, { status: 400 });
+    }
     console.error("Promo code update error:", error);
     return NextResponse.json(
       { error: "Internal server error" },

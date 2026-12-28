@@ -1,6 +1,7 @@
 import { NextAuthOptions } from "next-auth"
 import GoogleProvider from "next-auth/providers/google"
 import { getDatabase } from "@/lib/mongodb"
+import { ensureIndexes, isDuplicate } from "@/lib/indexes"
 import type { User } from "@/lib/types"
 
 export function isGoogleOAuthConfigured(): boolean {
@@ -80,6 +81,7 @@ export const authOptions: NextAuthOptions = {
             )
           } else {
             // Create new user
+            await ensureIndexes(db)
             await db.collection("users").insertOne({
               name: user.name || "",
               email: email,
@@ -99,6 +101,9 @@ export const authOptions: NextAuthOptions = {
 
           return true
         } catch (error) {
+          // The account was created a moment ago by another request. A second
+          // try finds it and runs the normal checks for existing accounts.
+          if (isDuplicate(error, "email")) return "/login?error=OAuthCallback"
           console.error("Error during Google sign in:", error)
           return false
         }

@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
+import { ensureIndexes, isDuplicate } from "@/lib/indexes";
 import { requireAdmin } from "@/lib/admin-auth";
 import { createCategorySchema } from "@/lib/validations";
 import {
@@ -87,6 +88,7 @@ export async function POST(request: NextRequest) {
       updatedAt: now,
     };
 
+    await ensureIndexes(db);
     const result = await categoriesCol.insertOne(newCategory);
 
     return NextResponse.json(
@@ -97,6 +99,12 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    if (isDuplicate(error, "slug")) {
+      return NextResponse.json(
+        { error: "A category with this name already exists. Please try again." },
+        { status: 409 }
+      );
+    }
     console.error("Admin category create error:", error);
     return NextResponse.json({ error: "Failed to create category" }, { status: 500 });
   }
