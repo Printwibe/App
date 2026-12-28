@@ -421,6 +421,33 @@ export function CatalogClient({
     </div>
   );
 
+  // Real links, because search engines do not press buttons to reach page 2.
+  const renderPageLink = (label: string, target: number) => {
+    const className =
+      "inline-flex h-9 items-center rounded-lg border border-[#e2e8f0] bg-white px-3.5 text-sm font-semibold text-[#0f2744]";
+    if (target < 1 || target > pagination.pages) {
+      return (
+        <span aria-disabled="true" className={`${className} opacity-50`}>
+          {label}
+        </span>
+      );
+    }
+    const query = buildQueryString({ page: target });
+    return (
+      <a
+        href={query ? `/products?${query}` : "/products"}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          setPage(target);
+        }}
+        className={`${className} transition-colors hover:bg-[#f1f5f9]`}
+      >
+        {label}
+      </a>
+    );
+  };
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
       {/* Page Header */}
@@ -631,25 +658,11 @@ export function CatalogClient({
 
               {pagination.pages > 1 && (
                 <div className="mt-8 flex items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="h-9 rounded-lg border border-[#e2e8f0] bg-white px-3.5 text-sm font-semibold text-[#0f2744] transition-colors hover:bg-[#f1f5f9] disabled:opacity-50"
-                  >
-                    Previous
-                  </button>
+                  {renderPageLink("Previous", page - 1)}
                   <span className="tabular-nums px-3 text-sm text-[#475569]">
                     Page {page} of {pagination.pages}
                   </span>
-                  <button
-                    type="button"
-                    disabled={page >= pagination.pages}
-                    onClick={() => setPage((p) => Math.min(pagination.pages, p + 1))}
-                    className="h-9 rounded-lg border border-[#e2e8f0] bg-white px-3.5 text-sm font-semibold text-[#0f2744] transition-colors hover:bg-[#f1f5f9] disabled:opacity-50"
-                  >
-                    Next
-                  </button>
+                  {renderPageLink("Next", page + 1)}
                 </div>
               )}
             </>

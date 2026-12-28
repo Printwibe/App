@@ -1,38 +1,27 @@
 import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
+import { contactSchema } from "@/lib/validations";
 import { sendContactNotificationEmail } from "@/lib/email";
-import { checkRateLimit, getIdentifier } from "@/lib/rate-limit";
+import { getIdentifier, limitRequest } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   try {
-    // Apply rate limiting: 2 requests per hour per IP
-    const identifier = getIdentifier(request);
-    const rateLimit = checkRateLimit(identifier, {
-      windowMs: 60 * 60 * 1000, // 1 hour
-      maxRequests: 2, // 2 requests max
-    });
+    const limited = await limitRequest(
+      "contact",
+      getIdentifier(request),
+      "Too many contact form submissions. Please try again later.",
+    );
+    if (limited) return limited;
 
-    if (!rateLimit.allowed) {
-      const resetDate = new Date(rateLimit.resetTime);
+    const parsed = contactSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
       return NextResponse.json(
-        {
-          error: "Too many contact form submissions. Please try again later.",
-          resetTime: resetDate.toISOString(),
-        },
-        { status: 429 }, // Too Many Requests
-      );
-    }
-
-    const body = await request.json();
-    const { name, email, phone, subject, message } = body;
-
-    // Validate required fields
-    if (!name || !email || !subject || !message) {
-      return NextResponse.json(
-        { error: "Name, email, subject, and message are required" },
+        { error: parsed.error.issues[0]?.message || "Please check the form and try again." },
         { status: 400 },
       );
     }
+    const { name, email, subject, message } = parsed.data;
+    const phone = parsed.data.phone || undefined;
 
     const client = await clientPromise;
     const db = client.db("printwibe");

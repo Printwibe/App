@@ -1,18 +1,13 @@
 import { type NextRequest, NextResponse } from "next/server"
 import clientPromise from "@/lib/mongodb"
-import { verifyToken } from "@/lib/auth"
+import { getRequestUser } from "@/lib/auth"
 import { ObjectId } from "mongodb"
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.cookies.get("auth-token")?.value
-    if (!token) {
+    const user = await getRequestUser(request)
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const decoded = verifyToken(token)
-    if (!decoded) {
-      return NextResponse.json({ error: "Invalid token" }, { status: 401 })
     }
 
     const { id } = await params
@@ -23,14 +18,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     // Try to find by orderId first (e.g., "ORD-12345")
     let order = await db.collection("orders").findOne({
       orderId: id,
-      userId: new ObjectId(decoded.userId),
+      userId: user._id,
     })
 
     // If not found and id looks like ObjectId, try finding by _id
     if (!order && ObjectId.isValid(id)) {
       order = await db.collection("orders").findOne({
         _id: new ObjectId(id),
-        userId: new ObjectId(decoded.userId),
+        userId: user._id,
       })
     }
 

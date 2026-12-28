@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getDatabase } from "@/lib/mongodb";
@@ -7,6 +8,9 @@ import {
   resolveCustomizationMode,
 } from "@/lib/products";
 import { mergePublicSettings } from "@/lib/storefront";
+import { pageMetadata, productPath, toMetaDescription } from "@/lib/seo";
+import { productBreadcrumbJsonLd, productJsonLd } from "@/lib/structured-data";
+import { JsonLd } from "@/components/storefront/json-ld";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { ProductDetailClient } from "@/components/storefront/product-detail-client";
 import type { StorefrontCategory, StorefrontProduct } from "@/components/storefront/types";
@@ -19,7 +23,8 @@ interface ProductPageProps {
   params: Promise<{ slug: string }>;
 }
 
-async function loadProductPageData(slug: string) {
+/** Cached per request: the metadata and the page share one load. */
+const loadProductPageData = cache(async (slug: string) => {
   const db = await getDatabase();
   const [settingsDoc, rawCategories, product] = await Promise.all([
     db.collection<StoreSettings>("settings").findOne({}),
@@ -101,31 +106,23 @@ async function loadProductPageData(slug: string) {
     categories,
     product: serializedProduct,
   };
-}
+});
 
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const db = await getDatabase();
-  const product = await db.collection<Product>("products").findOne({ slug, isActive: true });
+  const data = await loadProductPageData(slug);
+  if (!data) return { title: "Product Not Found" };
 
-  if (!product) {
-    return { title: "Product Not Found | PrintWibe" };
-  }
-
-  const image = product.images?.[0] || "/placeholder.png";
-  return {
-    title: `${product.name} | PrintWibe`,
-    description:
-      product.description ||
-      `Customize and order ${product.name} online with GST-inclusive INR pricing and all-India shipping.`,
-    openGraph: {
-      title: product.name,
-      description: product.description,
-      images: [image],
-      url: `/products/${slug}`,
-      type: "website",
-    },
-  };
+  const { product } = data;
+  return pageMetadata({
+    title: product.name,
+    description: toMetaDescription(
+      product.description,
+      `Customize and order ${product.name} online with GST-inclusive INR pricing and all-India shipping.`
+    ),
+    path: productPath(product.slug),
+    image: product.images[0] ? { url: product.images[0], alt: product.name } : undefined,
+  });
 }
 
 export default async function ProductPage({ params }: ProductPageProps) {
@@ -138,6 +135,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
   return (
     <StorefrontShell settings={data.settings} categories={data.categories}>
+      <JsonLd data={productJsonLd(data.product)} />
+      <JsonLd data={productBreadcrumbJsonLd(data.product)} />
       <ProductDetailClient product={data.product} />
     </StorefrontShell>
   );

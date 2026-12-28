@@ -2,9 +2,8 @@ import { type NextRequest, NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth/next-auth"
 import { getDatabase } from "@/lib/mongodb"
-import { generateToken } from "@/lib/auth"
+import { setUserSessionCookie } from "@/lib/auth"
 import { sanitizeNextUrl } from "@/lib/auth-redirect"
-import { cookies } from "next/headers"
 import type { User } from "@/lib/types"
 
 /**
@@ -33,21 +32,15 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(new URL("/login?error=AccessDenied", request.url))
     }
 
-    // Generate JWT token
-    const token = generateToken(user._id.toString(), user.role || "user")
-
-    // Set cookie
-    const cookieStore = await cookies()
-    cookieStore.set("auth-token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-      path: "/",
-    })
+    // A Google session from before a password reset must not open a new session.
+    if ((session.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)) {
+      return NextResponse.redirect(new URL("/login", request.url))
+    }
 
     const nextUrl = sanitizeNextUrl(request.nextUrl.searchParams.get("next"))
-    return NextResponse.redirect(new URL(nextUrl, request.url))
+    const response = NextResponse.redirect(new URL(nextUrl, request.url))
+    setUserSessionCookie(response, user)
+    return response
   } catch (error) {
     console.error("OAuth callback error:", error)
     return NextResponse.redirect(new URL("/login?error=callback_error", request.url))

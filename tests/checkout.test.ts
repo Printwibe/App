@@ -192,7 +192,16 @@ describe("Hardened cart, GST-inclusive checkout & payment verification (ticket #
       makeJsonRequest("http://localhost:3000/api/payments/razorpay", {
         method: "POST",
         token: userToken,
-        body: { amount: 1 }, // tampered
+        body: {
+          amount: 1, // tampered
+          shippingAddress: {
+            house: "12A",
+            street: "MG Road",
+            city: "Pune",
+            state: "Maharashtra",
+            postalCode: "411001",
+          },
+        },
       })
     );
     assert.equal(rzpRes.status, 200);
@@ -348,6 +357,17 @@ describe("Hardened cart, GST-inclusive checkout & payment verification (ticket #
       postalCode: "411004",
       country: "India",
     };
+
+    const razorpayRoute = await import("@/app/api/payments/razorpay/route");
+    const startRes = await razorpayRoute.POST(
+      makeJsonRequest("http://localhost:3000/api/payments/razorpay", {
+        method: "POST",
+        token: userToken,
+        body: { shippingAddress: address },
+      })
+    );
+    assert.equal(startRes.status, 200);
+    rzpMock.pay("pay_mock_1", "order_mock_1");
 
     const badRes = await ordersRoute.POST(
       makeJsonRequest("http://localhost:3000/api/orders", {

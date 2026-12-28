@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getRequestUser } from "@/lib/auth";
 import { getDatabase } from "@/lib/mongodb";
-import { generateInvoiceHTML } from "@/lib/invoice";
+import { createInvoiceResponse } from "@/lib/invoice-response";
 import type { Order } from "@/lib/types";
 
 export async function GET(
@@ -10,7 +10,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const user = await getCurrentUser();
+    const user = await getRequestUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -27,15 +27,7 @@ export async function GET(
 
     const settings = await db.collection("settings").findOne({});
 
-    // Generate HTML invoice
-    const invoiceHTML = generateInvoiceHTML(order, user, settings);
-
-    return new NextResponse(invoiceHTML, {
-      headers: {
-        "Content-Type": "text/html; charset=utf-8",
-        "Content-Disposition": `inline; filename="invoice-${order.orderId}.html"`,
-      },
-    });
+    return createInvoiceResponse(order, user, settings);
   } catch (error) {
     console.error("Invoice generation error:", error);
     return NextResponse.json(

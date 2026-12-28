@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
-import { sanitizeNextUrl } from "@/lib/auth-redirect"
 
 /**
  * Middleware for authentication and route protection
@@ -20,12 +19,9 @@ export function middleware(request: NextRequest) {
   // ADMIN ROUTES PROTECTION
   // ===========================================
   if (pathname.startsWith("/v1/admin")) {
-    // Allow access to admin login page without token
+    // Always allow the login page. A cookie alone does not prove a valid session,
+    // so the page itself checks and forwards admins who are already signed in.
     if (pathname === "/v1/admin/login") {
-      // If already logged in as admin, redirect to dashboard
-      if (adminToken) {
-        return NextResponse.redirect(new URL("/v1/admin", request.url))
-      }
       return NextResponse.next()
     }
 
@@ -49,15 +45,9 @@ export function middleware(request: NextRequest) {
     }
   }
 
-  // Redirect logged in users away from auth pages
-  if ((pathname === "/login" || pathname === "/register") && userToken) {
-    const nextUrl = sanitizeNextUrl(request.nextUrl.searchParams.get("next"))
-    return NextResponse.redirect(new URL(nextUrl, request.url))
-  }
-
   return NextResponse.next()
 }
 
 export const config = {
-  matcher: ["/v1/admin/:path*", "/profile/:path*", "/checkout/:path*", "/login", "/register"],
+  matcher: ["/v1/admin/:path*", "/profile/:path*", "/checkout/:path*"],
 }

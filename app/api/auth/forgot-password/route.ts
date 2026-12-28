@@ -6,8 +6,8 @@ import { validateRequestBody } from "@/lib/validate"
 import { forgotPasswordSchema } from "@/lib/validations"
 import { sendPasswordResetEmail } from "@/lib/email"
 import { hashResetToken } from "@/lib/password-reset"
-import { checkRateLimit, getIdentifier, rateLimits, getRateLimitHeaders } from "@/lib/rate-limit"
-import { logError, logWarning } from "@/lib/logger"
+import { getIdentifier, limitRequest } from "@/lib/rate-limit"
+import { logError } from "@/lib/logger"
 
 const GENERIC_SUCCESS_MESSAGE =
   "If an account exists for that email, we've sent a password reset link."
@@ -15,19 +15,9 @@ const RESET_EXPIRY_MINUTES = 60
 
 export async function POST(request: NextRequest) {
   try {
-    const identifier = `forgot-password:${getIdentifier(request)}`
-    const rateLimit = checkRateLimit(identifier, rateLimits.auth)
-
-    if (!rateLimit.allowed) {
-      logWarning("Rate limit exceeded for forgot-password", { identifier })
-      return NextResponse.json(
-        { error: "Too many password reset requests. Please try again later." },
-        {
-          status: 429,
-          headers: getRateLimitHeaders(rateLimit.remaining, rateLimit.resetTime),
-        }
-      )
-    }
+    const message = "Too many password reset requests. Please try again later."
+    const limited = await limitRequest("forgotPasswordIp", getIdentifier(request), message)
+    if (limited) return limited
 
     const validation = await validateRequestBody(forgotPasswordSchema, request)
     if (!validation.success) {
@@ -35,6 +25,9 @@ export async function POST(request: NextRequest) {
     }
 
     const email = validation.data.email.toLowerCase()
+    const accountLimited = await limitRequest("forgotPasswordAccount", email, message)
+    if (accountLimited) return accountLimited
+
     const db = await getDatabase()
     const user = await db.collection<User>("users").findOne({ email })
 

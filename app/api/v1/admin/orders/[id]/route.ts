@@ -1,6 +1,6 @@
 import { connectDB, getDatabase } from "@/lib/mongodb"
-import { verifyAdminToken } from "@/lib/auth"
-import { restoreOrderStock } from "@/lib/checkout"
+import { requireAdmin } from "@/lib/admin-auth"
+import { holdsStock, reserveOrderStock, restoreOrderStock } from "@/lib/checkout"
 import { sendOrderShippedEmail } from "@/lib/email"
 import { buildOrderLookupQuery } from "@/lib/orders"
 import { type NextRequest, NextResponse } from "next/server"
@@ -21,13 +21,7 @@ function isValidHttpUrl(url: string): boolean {
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = req.cookies.get("admin-token")?.value
-    if (!token) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const adminAuth = verifyAdminToken(token)
-    if (!adminAuth) {
+    if (!(await requireAdmin(req))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
@@ -94,13 +88,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = req.cookies.get("admin-token")?.value
-    if (!token) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const adminAuth = verifyAdminToken(token)
-    if (!adminAuth) {
+    if (!(await requireAdmin(req))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
@@ -124,7 +112,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     }
     const unsetData: Record<string, "" | 1> = {}
 
-    let shouldRestoreStock = false
     let transitionedToShipped = false
 
     // Handle order status changes with inventory management
@@ -143,11 +130,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       if (status === "delivered") {
         updateData.paymentStatus = "paid"
       }
-
-      // If order is being cancelled, restore inventory
-      if (status === "cancelled" && ["confirmed", "processing", "shipped"].includes(oldStatus)) {
-        shouldRestoreStock = true
-      }
     }
 
     // Handle payment status changes
@@ -161,9 +143,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       // If payment failed and order isn't cancelled, cancel order and restore inventory
       if (paymentStatus === "failed" && currentOrder.orderStatus !== "cancelled") {
         updateData.orderStatus = "cancelled"
-        if (["confirmed", "processing", "shipped"].includes(currentOrder.orderStatus)) {
-          shouldRestoreStock = true
-        }
       }
     }
 
@@ -216,6 +195,29 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: "No valid update fields provided" }, { status: 400 })
     }
 
+    const shouldRestoreStock = updateData.orderStatus === "cancelled" && holdsStock(currentOrder)
+    if (updateData.orderStatus === "cancelled") updateData.stockReserved = false
+
+    // An order without reserved stock (paid while selling out, or cancelled before)
+    // must take its stock before it can go ahead.
+    const nextStatus = updateData.orderStatus as string | undefined
+    const mustReserveStock =
+      currentOrder.stockReserved === false &&
+      nextStatus !== undefined &&
+      !["pending", "cancelled"].includes(nextStatus)
+    if (mustReserveStock) {
+      const unavailable = await reserveOrderStock(db, currentOrder.items)
+      if (unavailable) {
+        return NextResponse.json(
+          { error: `Not enough stock for ${unavailable.name}. Please restock it first.` },
+          { status: 409 }
+        )
+      }
+      updateData.stockReserved = true
+    }
+    // Moving the order on or cancelling it means the admin has handled the problem.
+    if (nextStatus && nextStatus !== "pending") unsetData.attention = ""
+
     const updateOps: Record<string, unknown> = { $set: updateData }
     if (Object.keys(unsetData).length > 0) {
       updateOps.$unset = unsetData
@@ -223,10 +225,19 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const order = await db
       .collection<OrderType>("orders")
-      .findOneAndUpdate({ _id: currentOrder._id }, updateOps, { returnDocument: "after" })
+      .findOneAndUpdate(
+        // If the status changed since we read it, the stock could be given back twice.
+        { _id: currentOrder._id, orderStatus: currentOrder.orderStatus },
+        updateOps,
+        { returnDocument: "after" }
+      )
 
     if (!order) {
-      return NextResponse.json({ error: "Order not found" }, { status: 404 })
+      if (mustReserveStock) await restoreOrderStock(db, currentOrder.items)
+      return NextResponse.json(
+        { error: "This order was just changed. Please refresh and try again." },
+        { status: 409 }
+      )
     }
 
     if (shouldRestoreStock && Array.isArray(currentOrder.items)) {

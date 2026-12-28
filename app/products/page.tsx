@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getDatabase } from "@/lib/mongodb";
+import { containsText, getPaging } from "@/lib/search";
 import { countProductsInCategory } from "@/lib/categories";
 import {
   buildCategorySummary,
@@ -9,6 +10,7 @@ import {
   resolveCustomizationMode,
 } from "@/lib/products";
 import { mergePublicSettings } from "@/lib/storefront";
+import { categoryPath, hasCatalogFilters, pageMetadata, toMetaDescription } from "@/lib/seo";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { CatalogClient } from "@/components/storefront/catalog-client";
 import type { StorefrontCategory, StorefrontProduct } from "@/components/storefront/types";
@@ -21,39 +23,51 @@ interface ProductsPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-function getParam(raw: string | string[] | undefined): string {
-  if (Array.isArray(raw)) return raw[0] ?? "";
-  return raw ?? "";
+function toUrlParams(raw: Record<string, string | string[] | undefined>): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [key, val] of Object.entries(raw)) {
+    if (Array.isArray(val)) {
+      for (const v of val) params.append(key, v);
+    } else if (typeof val === "string") {
+      params.set(key, val);
+    }
+  }
+  return params;
 }
 
 export async function generateMetadata({ searchParams }: ProductsPageProps): Promise<Metadata> {
-  const params = await searchParams;
-  const category = getParam(params.category).trim();
-  const label = category
-    ? category
-        .split("-")
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(" ")
+  const params = toUrlParams(await searchParams);
+  const slug = params.get("category")?.trim() || "";
+  const { page } = getPaging(params);
+
+  const category = slug
+    ? await (await getDatabase()).collection<Category>("categories").findOne({ slug, isActive: true })
     : null;
 
-  return {
-    title: label ? `${label} | PrintWibe` : "Shop Custom Printed Products | PrintWibe",
-    description: label
-      ? `Customize and order ${label.toLowerCase()} online with GST-inclusive INR pricing and all-India shipping.`
-      : "Browse custom printed T-shirts, mugs, bottles, photoframes, and personalized gifts across India.",
-  };
+  const name = category?.name ?? "Shop Custom Printed Products";
+  const title = page > 1 ? `${name} - Page ${page}` : name;
+  const description = category
+    ? toMetaDescription(
+        category.description,
+        `Customize and order ${category.name} online with GST-inclusive INR pricing and all-India shipping.`
+      )
+    : "Browse custom printed T-shirts, mugs, bottles, photo frames and personalized gifts, delivered across India.";
+
+  // Filtered lists and unknown categories are for visitors, not for search results.
+  if (hasCatalogFilters(params) || (slug && !category)) {
+    return { title, description, robots: { index: false, follow: true } };
+  }
+
+  return pageMetadata({
+    title,
+    description,
+    path: categoryPath(slug, page),
+    image: category?.imageUrl ? { url: category.imageUrl, alt: category.name } : undefined,
+  });
 }
 
 export default async function ProductsPage({ searchParams }: ProductsPageProps) {
-  const rawParams = await searchParams;
-  const urlParams = new URLSearchParams();
-  for (const [key, val] of Object.entries(rawParams)) {
-    if (Array.isArray(val)) {
-      for (const v of val) urlParams.append(key, v);
-    } else if (typeof val === "string") {
-      urlParams.set(key, val);
-    }
-  }
+  const urlParams = toUrlParams(await searchParams);
 
   const categorySlug = urlParams.get("category")?.trim() || "";
   const search = urlParams.get("search")?.trim() || "";
@@ -61,8 +75,9 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   const minPrice = urlParams.get("minPrice")?.trim() || "";
   const maxPrice = urlParams.get("maxPrice")?.trim() || "";
   const customizationMode = urlParams.get("customizationMode")?.trim() || "";
-  const page = Math.max(1, Number.parseInt(urlParams.get("page") || "1", 10) || 1);
   const limit = 12;
+  const { page } = getPaging(urlParams);
+  const skip = (page - 1) * limit;
   const attrFilters = extractAttributeFilters(urlParams);
 
   const db = await getDatabase();
@@ -121,10 +136,10 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
 
   if (search) {
     const searchClauses = [
-      { name: { $regex: search, $options: "i" } },
-      { description: { $regex: search, $options: "i" } },
-      { category: { $regex: search, $options: "i" } },
-      { "variants.sku": { $regex: search, $options: "i" } },
+      { name: containsText(search) },
+      { description: containsText(search) },
+      { category: containsText(search) },
+      { "variants.sku": containsText(search) },
     ];
     if (query.$or) {
       query.$and = [{ $or: query.$or }, { $or: searchClauses }];
@@ -139,7 +154,12 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   else if (sort === "price_desc") sortSpec = { basePrice: -1, createdAt: -1 };
   else if (sort === "name_asc") sortSpec = { name: 1 };
 
-  const candidates = await db.collection<Product>("products").find(query).sort(sortSpec).toArray();
+  // These two filters need category data, so they run in memory. Every other
+  // request loads only its own page from the database.
+  const filterInMemory = Boolean(customizationMode) || Object.keys(attrFilters).length > 0;
+  const productsCollection = db.collection<Product>("products");
+  const cursor = productsCollection.find(query).sort(sortSpec);
+  const candidates = await (filterInMemory ? cursor : cursor.skip(skip).limit(limit)).toArray();
 
   const filtered = candidates
     .map((p) => {
@@ -155,10 +175,10 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
       return true;
     });
 
-  const total = filtered.length;
-  const skip = (page - 1) * limit;
-  const initialProducts: StorefrontProduct[] = filtered
-    .slice(skip, skip + limit)
+  const total = filterInMemory ? filtered.length : await productsCollection.countDocuments(query);
+  const initialProducts: StorefrontProduct[] = (
+    filterInMemory ? filtered.slice(skip, skip + limit) : filtered
+  )
     .map(({ p, cat, resolvedCustomizationMode }) => {
       const summary = cat ? buildCategorySummary(cat) : null;
       return {

@@ -1,20 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { verifyAdminToken } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-auth";
 import {
   getPaymentSettings,
   updatePaymentSettings,
 } from "@/lib/models/payment-settings";
 
-function getAuthenticatedAdmin(request: NextRequest) {
-  const token = request.cookies.get("admin-token")?.value;
-  if (!token) return null;
-  return verifyAdminToken(token);
-}
-
 // GET - Get payment settings (Razorpay & COD)
 export async function GET(request: NextRequest) {
   try {
-    if (!getAuthenticatedAdmin(request)) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -36,7 +30,7 @@ export async function GET(request: NextRequest) {
 // PUT - Update payment settings (Razorpay & COD only)
 export async function PUT(request: NextRequest) {
   try {
-    if (!getAuthenticatedAdmin(request)) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

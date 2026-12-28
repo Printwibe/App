@@ -462,7 +462,7 @@ function AdminSettingsInner() {
                     className="mt-1.5 border-[#e2e8f0]"
                     value={store.adminEmail}
                     onChange={(e) => setStore({ ...store, adminEmail: e.target.value })}
-                    placeholder="owner@printwibe.in"
+                    placeholder="owner@printwibe.com"
                   />
                 </div>
                 <div>
@@ -472,7 +472,7 @@ function AdminSettingsInner() {
                     className="mt-1.5 border-[#e2e8f0]"
                     value={store.supportEmail}
                     onChange={(e) => setStore({ ...store, supportEmail: e.target.value })}
-                    placeholder="support@printwibe.in"
+                    placeholder="support@printwibe.com"
                   />
                 </div>
               </div>

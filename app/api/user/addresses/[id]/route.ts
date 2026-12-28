@@ -1,12 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getDatabase } from "@/lib/mongodb"
-import { getRequestUser } from "@/lib/checkout"
+import { getRequestUser } from "@/lib/auth"
+import { validateRequestBody } from "@/lib/validate"
+import { addressSchema } from "@/lib/validations"
 import { ObjectId } from "mongodb"
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const db = await getDatabase()
-    const user = await getRequestUser(request, db)
+    const user = await getRequestUser(request)
     if (!user || !user._id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
@@ -16,12 +18,13 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: "Invalid address ID" }, { status: 400 })
     }
 
-    const body = await request.json()
-    const { type, house, street, city, state, postalCode, country, isDefault } = body
+    const validation = await validateRequestBody(addressSchema, request)
+    if (!validation.success) return validation.error
+    const address = validation.data
     const addressId = new ObjectId(id)
 
     // If setting as default, unset other defaults first
-    if (isDefault) {
+    if (address.isDefault) {
       await db
         .collection("users")
         .updateOne({ _id: user._id }, { $set: { "addresses.$[].isDefault": false } })
@@ -31,14 +34,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       { _id: user._id, "addresses._id": addressId },
       {
         $set: {
-          "addresses.$.type": type,
-          "addresses.$.house": house,
-          "addresses.$.street": street,
-          "addresses.$.city": city,
-          "addresses.$.state": state,
-          "addresses.$.postalCode": postalCode,
-          "addresses.$.country": country || "India",
-          "addresses.$.isDefault": Boolean(isDefault),
+          "addresses.$": { _id: addressId, ...address },
           updatedAt: new Date(),
         },
       },
@@ -58,7 +54,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const db = await getDatabase()
-    const user = await getRequestUser(request, db)
+    const user = await getRequestUser(request)
     if (!user || !user._id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }

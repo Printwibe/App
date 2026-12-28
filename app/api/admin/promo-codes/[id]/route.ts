@@ -1,21 +1,15 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
-import { verifyAdminToken } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-auth";
 import type { PromoCode } from "@/lib/types";
 import { ObjectId } from "mongodb";
-
-function getAuthenticatedAdmin(request: NextRequest) {
-  const token = request.cookies.get("admin-token")?.value;
-  if (!token) return null;
-  return verifyAdminToken(token);
-}
 
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    if (!getAuthenticatedAdmin(request)) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -94,7 +88,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    if (!getAuthenticatedAdmin(request)) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

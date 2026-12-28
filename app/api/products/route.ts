@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
+import { containsText, getPaging } from "@/lib/search";
 import {
   buildCategorySummary,
   extractAttributeFilters,
@@ -19,8 +20,7 @@ export async function GET(request: NextRequest) {
     const minPriceParam = searchParams.get("minPrice");
     const maxPriceParam = searchParams.get("maxPrice");
     const sort = searchParams.get("sort") || "newest";
-    const limit = Math.max(1, Number.parseInt(searchParams.get("limit") || "20", 10) || 20);
-    const page = Math.max(1, Number.parseInt(searchParams.get("page") || "1", 10) || 1);
+    const { page, limit, skip } = getPaging(searchParams);
     const attrFilters = extractAttributeFilters(searchParams);
 
     const db = await getDatabase();
@@ -64,10 +64,10 @@ export async function GET(request: NextRequest) {
 
     if (search) {
       const searchClauses = [
-        { name: { $regex: search, $options: "i" } },
-        { description: { $regex: search, $options: "i" } },
-        { category: { $regex: search, $options: "i" } },
-        { "variants.sku": { $regex: search, $options: "i" } },
+        { name: containsText(search) },
+        { description: containsText(search) },
+        { category: containsText(search) },
+        { "variants.sku": containsText(search) },
       ];
       if (query.$or) {
         query.$and = [{ $or: query.$or }, { $or: searchClauses }];
@@ -82,7 +82,11 @@ export async function GET(request: NextRequest) {
     else if (sort === "price_desc") sortSpec = { basePrice: -1, createdAt: -1 };
     else if (sort === "name_asc") sortSpec = { name: 1 };
 
-    const candidates = await productsCollection.find(query).sort(sortSpec).toArray();
+    // These two filters need category data, so they run in memory. Every other
+    // request loads only its own page from the database.
+    const filterInMemory = Boolean(customizationModeParam) || Object.keys(attrFilters).length > 0;
+    const cursor = productsCollection.find(query).sort(sortSpec);
+    const candidates = await (filterInMemory ? cursor : cursor.skip(skip).limit(limit)).toArray();
 
     const filtered = candidates
       .map((product) => {
@@ -102,9 +106,9 @@ export async function GET(request: NextRequest) {
         return true;
       });
 
-    const total = filtered.length;
-    const skip = (page - 1) * limit;
-    const paged = filtered.slice(skip, skip + limit).map(({ product, cat, resolvedCustomizationMode }) => ({
+    const total = filterInMemory ? filtered.length : await productsCollection.countDocuments(query);
+    const pageItems = filterInMemory ? filtered.slice(skip, skip + limit) : filtered;
+    const paged = pageItems.map(({ product, cat, resolvedCustomizationMode }) => ({
       ...product,
       resolvedCustomizationMode,
       categorySummary: cat ? buildCategorySummary(cat) : null,

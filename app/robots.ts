@@ -1,16 +1,13 @@
 import type { MetadataRoute } from "next"
+import { absoluteUrl } from "@/lib/seo"
 
+/**
+ * Private pages are not listed here on purpose. They carry a "noindex" header
+ * (see next.config.mjs), and a crawler that is blocked never gets to see it.
+ */
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
-
   return {
-    rules: [
-      {
-        userAgent: "*",
-        allow: "/",
-        disallow: ["/v1/admin/", "/api/", "/profile/", "/checkout/"],
-      },
-    ],
-    sitemap: `${baseUrl}/sitemap.xml`,
+    rules: [{ userAgent: "*", allow: "/", disallow: ["/api/"] }],
+    sitemap: absoluteUrl("/sitemap.xml"),
   }
 }

@@ -2,7 +2,7 @@ import { describe, it, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 import { ObjectId } from "mongodb";
-import { startTestDb, clearTestDb, stopTestDb } from "./helpers";
+import { startTestDb, clearTestDb, stopTestDb, createTestAdminToken } from "./helpers";
 
 function makeAdminRequest(
   url: string,
@@ -31,8 +31,7 @@ describe("Dynamic Categories, Attribute Templates & Admin Categories API", () =>
 
   before(async () => {
     await startTestDb();
-    const { generateAdminToken } = await import("@/lib/auth");
-    adminToken = generateAdminToken(new ObjectId().toHexString());
+    adminToken = await createTestAdminToken();
   });
 
   beforeEach(async () => {
@@ -151,7 +150,7 @@ describe("Dynamic Categories, Attribute Templates & Admin Categories API", () =>
             {
               id: "back",
               label: "Back",
-              mockupUrl: "https://mock.blob.vercel-storage.com/phone-back.png",
+              mockupUrl: "https://test.public.blob.vercel-storage.com/phone-back.png",
               printArea: { x: 20, y: 15, width: 60, height: 70 },
             },
           ],

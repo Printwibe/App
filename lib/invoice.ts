@@ -1,3 +1,5 @@
+import { escapeHtmlDeep } from "@/lib/html";
+
 interface InvoiceVariant {
   attributes?: Record<string, unknown>;
   size?: unknown;
@@ -70,10 +72,16 @@ function readTrimmedString(value: unknown): string {
 }
 
 export function generateInvoiceHTML(
-  order: InvoiceOrder,
-  user: InvoiceUser | null | undefined,
-  settings?: Record<string, unknown> | null,
+  rawOrder: InvoiceOrder,
+  rawUser: InvoiceUser | null | undefined,
+  rawSettings?: Record<string, unknown> | null,
+  scriptNonce?: string,
 ) {
+  // Customers control names, phones and addresses, so escape everything up front.
+  const order = escapeHtmlDeep(rawOrder);
+  const user = escapeHtmlDeep(rawUser);
+  const settings = escapeHtmlDeep(rawSettings);
+
   const storeName = readTrimmedString(settings?.storeName) || "PrintWibe";
   const supportEmail = readTrimmedString(settings?.supportEmail);
   const supportPhone = readTrimmedString(settings?.phone);
@@ -364,7 +372,7 @@ export function generateInvoiceHTML(
     </div>
   </div>
 
-  <script>
+  <script${scriptNonce ? ` nonce="${scriptNonce}"` : ""}>
     // Auto print when opened in new window
     if (window.location.search.includes('print=true')) {
       window.onload = function() {

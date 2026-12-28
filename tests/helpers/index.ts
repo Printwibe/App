@@ -1,4 +1,4 @@
-export { applyTestEnv, startTestDb, clearTestDb, stopTestDb } from "./test-db";
+export { applyTestEnv, startTestDb, clearTestDb, stopTestDb, createTestAdminToken } from "./test-db";
 export {
   createBlobMock,
   createRazorpayMock,

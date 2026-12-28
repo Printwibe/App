@@ -21,6 +21,8 @@ export interface User {
   dob?: Date | null;
   role: "user" | "admin";
   status?: "active" | "inactive";
+  emailVerified?: boolean; // Set after Google sign-in or a password reset by email
+  tokenVersion?: number; // Raised to sign the user out everywhere
   addresses: Address[];
   // OAuth fields
   provider?: "credentials" | "google"; // Authentication provider
@@ -38,6 +40,7 @@ export interface Admin {
   role: "admin";
   name: string;
   status: "active" | "inactive";
+  tokenVersion?: number; // Increase to end all existing sessions
   createdAt: Date;
   updatedAt: Date;
 }
@@ -359,6 +362,8 @@ export interface Order {
     | "shipped"
     | "delivered"
     | "cancelled";
+  stockReserved?: boolean; // False once the stock was given back
+  attention?: string; // Problem an admin must solve, such as "paid but sold out"
   tracking?: {
     courierName?: string;
     trackingNumber?: string;

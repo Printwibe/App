@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDatabase } from "@/lib/mongodb";
-import { verifyAdminToken } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-auth";
 import {
   generateUniqueProductSlug,
   normalizeAndValidateVariants,
@@ -13,8 +13,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const token = request.cookies.get("admin-token")?.value;
-    if (!token || !verifyAdminToken(token)) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

@@ -44,6 +44,9 @@ export function AdminHeader({ onMenuClick }: { onMenuClick?: () => void }) {
         if (response.ok) {
           const data = await response.json();
           setAdminInfo(data.admin);
+        } else if (response.status === 401) {
+          // The session expired or was revoked.
+          window.location.href = "/v1/admin/login";
         }
       } catch (error) {
         console.error("Failed to fetch admin info:", error);

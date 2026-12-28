@@ -1,12 +1,15 @@
-import { NextResponse } from "next/server"
-import { getCurrentAdmin } from "@/lib/auth"
+import { type NextRequest, NextResponse } from "next/server"
+import { requireAdmin } from "@/lib/admin-auth"
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const admin = await getCurrentAdmin()
+    const admin = await requireAdmin(request)
 
     if (!admin) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+      const response = NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+      // Remove an expired or revoked session so the login page can be used.
+      response.cookies.delete("admin-token")
+      return response
     }
 
     return NextResponse.json({

@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { getRequestUser } from "@/lib/checkout"
+import { getRequestUser } from "@/lib/auth"
 import { getDatabase } from "@/lib/mongodb"
 
 export async function GET(request: NextRequest) {
@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
     const token = request.cookies.get("auth-token")?.value
     if (token) {
       const db = await getDatabase()
-      user = await getRequestUser(request, db)
+      user = await getRequestUser(request)
     }
 
     if (!user) {

@@ -1,25 +1,26 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
-import { verifyToken } from "@/lib/auth";
-import { containsDataUrl, getEffectiveCustomizationFee, getEffectiveUnitPrice } from "@/lib/customization";
+import { getRequestUser } from "@/lib/auth";
+import {
+  containsDataUrl,
+  getEffectiveCustomizationFee,
+  getEffectiveUnitPrice,
+  resolveItemCustomization,
+} from "@/lib/customization";
+import { hasForeignArtwork } from "@/lib/artwork-url";
+import { validateData, validateRequestBody } from "@/lib/validate";
+import { addToCartSchema, MAX_CART_ITEMS, updateCartSchema } from "@/lib/validations";
 import { resolveCategoryForProduct, resolveCustomizationMode } from "@/lib/products";
 import type { Cart, CartItem, Product } from "@/lib/types";
 import { ObjectId } from "mongodb";
 
-function getAuthenticatedUserId(request: NextRequest): ObjectId | null {
-  const token = request.cookies.get("auth-token")?.value;
-  if (!token) return null;
-  const decoded = verifyToken(token);
-  if (!decoded?.userId || !ObjectId.isValid(decoded.userId)) return null;
-  return new ObjectId(decoded.userId);
-}
-
 export async function GET(request: NextRequest) {
   try {
-    const userId = getAuthenticatedUserId(request);
-    if (!userId) {
+    const user = await getRequestUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userId = user._id;
 
     const db = await getDatabase();
     const cart = await db.collection<Cart>("carts").findOne({ userId });
@@ -65,28 +66,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const userId = getAuthenticatedUserId(request);
-    if (!userId) {
+    const user = await getRequestUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userId = user._id;
 
     const body = await request.json();
-    const {
-      productId,
-      variant,
-      quantity,
-      isCustomized,
-      buyPlain,
-      customDesignId,
-      tempDesigns,
-      customizationData,
-    } = body;
-
-    if (
-      containsDataUrl(customizationData) ||
-      containsDataUrl(tempDesigns) ||
-      containsDataUrl(body.customDesigns)
-    ) {
+    if (containsDataUrl(body?.customizationData)) {
       return NextResponse.json(
         {
           error:
@@ -96,17 +83,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!productId || !ObjectId.isValid(String(productId))) {
-      return NextResponse.json({ error: "Invalid product ID" }, { status: 400 });
-    }
+    const validation = validateData(addToCartSchema, body);
+    if (!validation.success) return validation.error;
+    const { productId, variant, quantity: qty, isCustomized, buyPlain } = validation.data;
+    const customizationData = validation.data.customizationData ?? undefined;
 
-    const qty = Math.max(1, Number.isFinite(Number(quantity)) ? Math.floor(Number(quantity)) : 1);
+    if (hasForeignArtwork(customizationData, userId)) {
+      return NextResponse.json(
+        { error: "Please upload your design again. This file does not belong to your account." },
+        { status: 400 }
+      );
+    }
 
     const db = await getDatabase();
     const cartsCollection = db.collection<Cart>("carts");
     const productsCollection = db.collection<Product>("products");
 
-    const productObjectId = new ObjectId(String(productId));
+    const productObjectId = new ObjectId(productId);
 
     // Fetch product details to include in cart item and compute authoritative pricing
     const product = await productsCollection.findOne({ _id: productObjectId });
@@ -128,8 +121,12 @@ export async function POST(request: NextRequest) {
         )
       : undefined;
 
-    const effectiveBuyPlain = Boolean(buyPlain || customizationData?.buyPlain);
-    const effectiveIsCustomized = Boolean(isCustomized && !effectiveBuyPlain && resolvedMode !== "none");
+    const customization = resolveItemCustomization(resolvedMode, {
+      isCustomized: isCustomized === true,
+      buyPlain: buyPlain === true,
+      customizationData,
+    });
+    const effectiveIsCustomized = customization.isCustomized;
     const computedUnitPrice = getEffectiveUnitPrice(product.basePrice, matchedVariant);
     const computedCustomizationFee = effectiveIsCustomized
       ? getEffectiveCustomizationFee(resolvedMode, product.customizationPrice, false)
@@ -149,18 +146,15 @@ export async function POST(request: NextRequest) {
       image: product.images?.[0] || "/placeholder.svg",
       variant: normalizedVariant,
       quantity: qty,
-      isCustomized: effectiveIsCustomized,
-      buyPlain: effectiveBuyPlain || undefined,
-      customDesignId: customDesignId && ObjectId.isValid(String(customDesignId))
-        ? new ObjectId(String(customDesignId))
-        : undefined,
-      tempDesigns: tempDesigns || undefined,
-      customizationData: customizationData || undefined,
+      ...customization,
       unitPrice: computedUnitPrice,
       customizationFee: computedCustomizationFee,
     };
 
     const existingCart = await cartsCollection.findOne({ userId });
+    if (existingCart && existingCart.items.length >= MAX_CART_ITEMS) {
+      return NextResponse.json({ error: "Your cart is full" }, { status: 400 });
+    }
 
     if (existingCart) {
       const existingItemIndex = existingCart.items.findIndex((item) => {
@@ -209,19 +203,23 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
-    const userId = getAuthenticatedUserId(request);
-    if (!userId) {
+    const user = await getRequestUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userId = user._id;
 
-    const body = await request.json();
-    const { itemIndex, quantity } = body;
+    const validation = await validateRequestBody(updateCartSchema, request);
+    if (!validation.success) return validation.error;
+    const { itemIndex, quantity } = validation.data;
+    // Matching an existing item keeps MongoDB from filling the list with empty entries.
+    const itemFilter = { userId, [`items.${itemIndex}`]: { $exists: true } };
 
     const db = await getDatabase();
 
     if (quantity <= 0) {
       await db.collection<Cart>("carts").updateOne(
-        { userId },
+        itemFilter,
         {
           $unset: { [`items.${itemIndex}`]: 1 },
           $set: { updatedAt: new Date() },
@@ -235,7 +233,7 @@ export async function PUT(request: NextRequest) {
         );
     } else {
       await db.collection<Cart>("carts").updateOne(
-        { userId },
+        itemFilter,
         {
           $set: {
             [`items.${itemIndex}.quantity`]: quantity,
@@ -257,10 +255,11 @@ export async function PUT(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const userId = getAuthenticatedUserId(request);
-    if (!userId) {
+    const user = await getRequestUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userId = user._id;
 
     const { searchParams } = new URL(request.url);
     const itemIndex = searchParams.get("itemIndex");

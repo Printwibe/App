@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
+import { redirect } from "next/navigation";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { RegisterForm } from "@/components/auth/register-form";
 import { isGoogleOAuthConfigured } from "@/lib/auth/next-auth";
+import { getCurrentUser } from "@/lib/auth";
 import { sanitizeNextUrl } from "@/lib/auth-redirect";
 
 export const metadata: Metadata = {
-  title: "Create Account | PrintWibe",
+  title: "Create Account",
   description: "Create your PrintWibe account for faster checkout and order tracking across India.",
 };
 
@@ -18,6 +20,9 @@ interface RegisterPageProps {
 export default async function RegisterPage({ searchParams }: RegisterPageProps) {
   const params = await searchParams;
   const nextUrl = sanitizeNextUrl(params?.next);
+  // Only a valid session skips this page; an expired cookie must not cause a redirect loop.
+  if (await getCurrentUser()) redirect(nextUrl);
+
   const loginHref =
     nextUrl !== "/" ? `/login?next=${encodeURIComponent(nextUrl)}` : "/login";
 

@@ -1,149 +1,156 @@
-interface RateLimitEntry {
+import crypto from "node:crypto"
+import { NextResponse } from "next/server"
+import { getDatabase } from "@/lib/mongodb"
+import { ensureIndexes } from "@/lib/indexes"
+
+interface RateLimitDoc {
+  _id: string
   count: number
-  resetTime: number
+  resetAt: Date
 }
-
-const rateLimitStore = new Map<string, RateLimitEntry>()
-
-// Clean up old entries every 10 minutes (unref so it doesn't keep tests/CLI alive)
-const cleanupTimer = setInterval(() => {
-  const now = Date.now()
-  for (const [key, entry] of rateLimitStore.entries()) {
-    if (entry.resetTime < now) {
-      rateLimitStore.delete(key)
-    }
-  }
-}, 10 * 60 * 1000)
-cleanupTimer.unref?.()
 
 interface RateLimitConfig {
   windowMs: number // Time window in milliseconds
   maxRequests: number // Max requests per window
 }
 
-/**
- * Check if a request should be rate limited
- * @param identifier - Unique identifier (IP address, user ID, etc.)
- * @param config - Rate limit configuration
- * @returns Object with allowed status and remaining requests
- */
-export function checkRateLimit(
-  identifier: string,
-  config: RateLimitConfig
-): { allowed: boolean; remaining: number; resetTime: number } {
-  const now = Date.now()
-  const entry = rateLimitStore.get(identifier)
-
-  // No entry or expired entry - create new
-  if (!entry || entry.resetTime < now) {
-    const resetTime = now + config.windowMs
-    rateLimitStore.set(identifier, { count: 1, resetTime })
-    return {
-      allowed: true,
-      remaining: config.maxRequests - 1,
-      resetTime,
-    }
-  }
-
-  // Check if limit exceeded
-  if (entry.count >= config.maxRequests) {
-    return {
-      allowed: false,
-      remaining: 0,
-      resetTime: entry.resetTime,
-    }
-  }
-
-  // Increment count
-  entry.count++
-  return {
-    allowed: true,
-    remaining: config.maxRequests - entry.count,
-    resetTime: entry.resetTime,
-  }
+export interface RateLimitResult {
+  allowed: boolean
+  remaining: number
+  resetTime: number
 }
+
+const MINUTE = 60 * 1000
+const HOUR = 60 * MINUTE
 
 /**
- * Get identifier from request (IP address or user ID)
- */
-export function getIdentifier(request: Request): string {
-  // Try to get real IP from headers (works with proxies/load balancers)
-  const forwarded = request.headers.get("x-forwarded-for")
-  if (forwarded) {
-    return forwarded.split(",")[0].trim()
-  }
-
-  const realIp = request.headers.get("x-real-ip")
-  if (realIp) {
-    return realIp
-  }
-
-  // Fallback to a default identifier
-  return "unknown"
-}
-
-/**
- * Reset in-memory rate limit counters (useful in automated tests)
- */
-export function resetRateLimits(prefix?: string): void {
-  if (!prefix) {
-    rateLimitStore.clear()
-    return
-  }
-  for (const key of rateLimitStore.keys()) {
-    if (key.startsWith(prefix)) {
-      rateLimitStore.delete(key)
-    }
-  }
-}
-
-export function resetBulkUploadRateLimit(): void {
-  resetRateLimits("bulk-upload:")
-}
-
-export function resetBulkQuoteRateLimit(): void {
-  resetRateLimits("bulk-quote:")
-}
-
-/**
- * Predefined rate limit configurations
+ * Limits per route. IP limits are generous because many Indian mobile users
+ * share one IP address; account limits are strict.
  */
 export const rateLimits = {
-  // Authentication endpoints - strict
-  auth: {
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    maxRequests: 5, // 5 attempts per 15 minutes
-  },
-  
-  // API endpoints - moderate
-  api: {
-    windowMs: 60 * 1000, // 1 minute
-    maxRequests: 60, // 60 requests per minute
-  },
-  
-  // File uploads - strict
-  upload: {
-    windowMs: 60 * 1000, // 1 minute
-    maxRequests: 5, // 5 uploads per minute
-  },
+  loginIp: { windowMs: 15 * MINUTE, maxRequests: 30 },
+  loginIpAccount: { windowMs: 15 * MINUTE, maxRequests: 5 },
+  loginAccount: { windowMs: 15 * MINUTE, maxRequests: 50 },
+  register: { windowMs: HOUR, maxRequests: 10 },
+  forgotPasswordIp: { windowMs: 15 * MINUTE, maxRequests: 10 },
+  forgotPasswordAccount: { windowMs: HOUR, maxRequests: 3 },
+  resetPassword: { windowMs: 15 * MINUTE, maxRequests: 10 },
+  changePassword: { windowMs: 15 * MINUTE, maxRequests: 10 },
+  upload: { windowMs: 10 * MINUTE, maxRequests: 30 },
+  promo: { windowMs: 10 * MINUTE, maxRequests: 30 },
+  payment: { windowMs: HOUR, maxRequests: 30 },
+  order: { windowMs: HOUR, maxRequests: 30 },
+  bulkUpload: { windowMs: 10 * MINUTE, maxRequests: 10 },
+  bulkQuote: { windowMs: HOUR, maxRequests: 10 },
+  contact: { windowMs: HOUR, maxRequests: 5 },
+} satisfies Record<string, RateLimitConfig>
 
-  // Public bulk quote uploads - rate-limited per IP
-  bulkUpload: {
-    windowMs: 10 * 60 * 1000, // 10 minutes
-    maxRequests: 10, // 10 uploads per 10 minutes per IP
-  },
+export type RateLimitName = keyof typeof rateLimits
 
-  // Public bulk quote submissions
-  bulkQuote: {
-    windowMs: 60 * 60 * 1000, // 1 hour
-    maxRequests: 10, // 10 quote requests per hour per IP
-  },
-  
-  // Contact form - strict
-  contact: {
-    windowMs: 60 * 60 * 1000, // 1 hour
-    maxRequests: 3, // 3 submissions per hour
-  },
+/**
+ * Counts one request against a limit. Counters live in MongoDB so that every
+ * server instance shares them and restarts do not clear them.
+ */
+export async function checkRateLimit(
+  name: RateLimitName,
+  subject: string
+): Promise<RateLimitResult> {
+  const config = rateLimits[name]
+  // Hash the subject so IP addresses and emails are not stored in plain text.
+  const _id = `${name}:${crypto.createHash("sha256").update(subject).digest("hex")}`
+  const db = await getDatabase()
+  await ensureIndexes(db)
+
+  const now = new Date()
+  const nextReset = new Date(now.getTime() + config.windowMs)
+  const isActive = { $gt: ["$resetAt", now] }
+  const increment = () =>
+    db.collection<RateLimitDoc>("rateLimits").findOneAndUpdate(
+      { _id },
+      [
+        {
+          $set: {
+            count: { $cond: [isActive, { $add: ["$count", 1] }, 1] },
+            resetAt: { $cond: [isActive, "$resetAt", nextReset] },
+          },
+        },
+      ],
+      { upsert: true, returnDocument: "after" }
+    )
+
+  let doc: RateLimitDoc | null
+  try {
+    doc = await increment()
+  } catch (error) {
+    // Two first requests can race on the insert; the second one then updates.
+    if ((error as { code?: number }).code !== 11000) throw error
+    doc = await increment()
+  }
+
+  const count = doc?.count ?? 1
+  return {
+    allowed: count <= config.maxRequests,
+    remaining: Math.max(0, config.maxRequests - count),
+    resetTime: (doc?.resetAt ?? nextReset).getTime(),
+  }
+}
+
+/** Returns a 429 response when the limit is reached, otherwise null. */
+export async function limitRequest(
+  name: RateLimitName,
+  subject: string,
+  message = "Too many requests. Please wait a while and try again."
+): Promise<NextResponse | null> {
+  const result = await checkRateLimit(name, subject)
+  if (result.allowed) return null
+  return NextResponse.json(
+    { error: message, resetTime: new Date(result.resetTime).toISOString() },
+    { status: 429, headers: getRateLimitHeaders(result.remaining, result.resetTime) }
+  )
+}
+
+/** Clears one counter, for example after a successful login. */
+export async function clearRateLimit(name: RateLimitName, subject: string): Promise<void> {
+  const _id = `${name}:${crypto.createHash("sha256").update(subject).digest("hex")}`
+  const db = await getDatabase()
+  await db.collection<RateLimitDoc>("rateLimits").deleteOne({ _id })
+}
+
+/**
+ * Client IP address. Vercel overwrites X-Forwarded-For, so its first value can
+ * be trusted there. Elsewhere clients can add fake values at the front, so use
+ * the last one, which the nearest proxy added.
+ */
+export function getIdentifier(request: Request): string {
+  const forwarded = (request.headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((ip) => ip.trim())
+    .filter(Boolean)
+  const ip = process.env.VERCEL ? forwarded[0] : forwarded.at(-1)
+  return ip || request.headers.get("x-real-ip")?.trim() || "unknown"
+}
+
+/** Login attempts are limited by IP, by account, and by both together. */
+export async function limitLogin(
+  request: Request,
+  audience: "customer" | "admin",
+  email: string
+): Promise<NextResponse | null> {
+  const message = "Too many login attempts. Please try again later."
+  const ip = getIdentifier(request)
+  return (
+    (await limitRequest("loginIp", `${audience}:${ip}`, message)) ??
+    (await limitRequest("loginIpAccount", `${audience}:${ip}:${email}`, message)) ??
+    (await limitRequest("loginAccount", `${audience}:${email}`, message))
+  )
+}
+
+export async function clearLoginLimit(
+  request: Request,
+  audience: "customer" | "admin",
+  email: string
+): Promise<void> {
+  await clearRateLimit("loginIpAccount", `${audience}:${getIdentifier(request)}:${email}`)
 }
 
 /**

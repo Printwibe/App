@@ -1,4 +1,4 @@
-import type { CustomizationMode, PreviewTemplate } from "@/lib/types";
+import type { CartItem, CustomizationMode, PreviewTemplate } from "@/lib/types";
 
 export type BlobPutFn = (
   pathname: string,
@@ -185,6 +185,34 @@ export function getEffectiveCustomizationFee(
 ): number {
   if (mode === "none" || buyPlain === true) return 0;
   return Number.isFinite(customizationPrice) ? Math.max(0, customizationPrice) : 0;
+}
+
+/**
+ * Decides on the server whether an item is printed, and so whether the fee is
+ * due. Artwork always means a printed item, whatever the browser says; an item
+ * that is sold plain keeps its notes but never carries artwork to the workshop.
+ */
+export function resolveItemCustomization(
+  mode: CustomizationMode,
+  item: Pick<CartItem, "isCustomized" | "buyPlain" | "customizationData">
+): Pick<CartItem, "isCustomized" | "buyPlain" | "customizationData"> {
+  const data = item.customizationData;
+  const hasArtwork = Boolean(
+    data?.uploads?.length ||
+      data?.designLibrary?.length ||
+      Object.keys(data?.viewDesigns ?? {}).length
+  );
+  const buyPlain = Boolean(item.buyPlain || data?.buyPlain);
+  const isCustomized = mode !== "none" && (hasArtwork || (item.isCustomized && !buyPlain));
+
+  if (isCustomized) {
+    return { isCustomized, customizationData: data && { ...data, buyPlain: false } };
+  }
+  return {
+    isCustomized,
+    buyPlain: buyPlain || undefined,
+    customizationData: data && { mode: data.mode, buyPlain: true, notes: data.notes },
+  };
 }
 
 export function buildBulkQuoteHref(productSlug: string, categorySlug?: string): string {

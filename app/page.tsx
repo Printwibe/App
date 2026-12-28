@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -11,6 +12,9 @@ import {
 import { getDatabase } from "@/lib/mongodb";
 import { buildWhatsAppHref, mergePublicSettings } from "@/lib/storefront";
 import { buildCategorySummary, resolveCustomizationMode } from "@/lib/products";
+import { pageMetadata } from "@/lib/seo";
+import { siteJsonLd } from "@/lib/structured-data";
+import { JsonLd } from "@/components/storefront/json-ld";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { ProductCard } from "@/components/storefront/product-card";
 import { FaqAccordion } from "@/components/storefront/faq-accordion";
@@ -19,6 +23,14 @@ import type { Category, Product } from "@/lib/types";
 import type { StoreSettings } from "@/app/api/v1/admin/settings/route";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = pageMetadata({
+  title: "PrintWibe - Custom Printed T-Shirts, Mugs & Gifts Online in India",
+  absoluteTitle: true,
+  description:
+    "Design and order custom printed T-shirts, mugs, bottles, photo frames and gifts online. Single and bulk orders, GST-inclusive prices, all-India shipping.",
+  path: "/",
+});
 
 async function loadHomepageData() {
   const db = await getDatabase();
@@ -130,6 +142,7 @@ export default async function HomePage() {
 
   return (
     <StorefrontShell settings={settings} categories={categories}>
+      <JsonLd data={siteJsonLd(settings)} />
       {/* 1. Split Hero Banner */}
       <section className="border-b border-[#e2e8f0] bg-[#f8fafc]">
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:gap-12 lg:px-8 lg:py-16">
@@ -163,6 +176,7 @@ export default async function HomePage() {
                 <img
                   src={settings.hero.imageUrl}
                   alt="PrintWibe custom printed products showcase"
+                  fetchPriority="high"
                   className="aspect-[4/3] w-full object-cover"
                 />
               </div>
@@ -172,6 +186,7 @@ export default async function HomePage() {
                   <img
                     src="/blank-white-t-shirt-product-mockup.jpg"
                     alt="Custom printed T-shirt blank"
+                    fetchPriority="high"
                     className="aspect-square w-full rounded-xl object-cover"
                   />
                 </div>

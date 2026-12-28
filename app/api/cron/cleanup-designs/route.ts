@@ -1,24 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { del } from "@vercel/blob";
 import { getDatabase } from "@/lib/mongodb";
-import type { ObjectId } from "mongodb";
+import { customerFolder, deleteBlob, getArtworkUrls, isOwnUpload } from "@/lib/artwork-url";
+import { secretsMatch } from "@/lib/secure-compare";
+import type { CartItem, Order } from "@/lib/types";
 
-interface CleanupOrderItem {
-  customDesignId?: string;
-  customizationData?: {
-    designLibrary?: Array<{ url?: unknown }>;
-  };
-}
-
-interface CleanupOrder {
-  _id?: ObjectId;
-  orderStatus?: string;
-  createdAt?: Date;
-  items?: CleanupOrderItem[];
-  manualPaymentDetails?: {
-    screenshotUrl?: string;
-  };
-}
+type CleanupOrder = Pick<Order, "_id" | "userId" | "orderStatus" | "createdAt" | "manualPaymentDetails"> & {
+  items?: Pick<CartItem, "customizationData">[];
+};
 
 export const maxDuration = 300; // 5 minutes max
 
@@ -36,15 +24,24 @@ function isAuthorizedCronRequest(request: NextRequest): boolean {
   }
 
   const providedSecret = authHeader.slice("Bearer ".length).trim();
-  return providedSecret === expectedSecret;
+  return secretsMatch(providedSecret, expectedSecret);
 }
 
-function isVercelBlobUrl(url: unknown): url is string {
-  return (
-    typeof url === "string" &&
-    (url.includes("blob.vercel-storage.com") ||
-      url.includes("public.blob.vercel-storage.com"))
-  );
+/**
+ * Files of an order that may be deleted. The addresses came from the browser,
+ * so only files in this customer's own folder count. Anything else, such as a
+ * product photo or another customer's design, is left alone.
+ */
+function getDeletableFiles(order: CleanupOrder, includeLegacyScreenshot: boolean): string[] {
+  const files = (Array.isArray(order.items) ? order.items : [])
+    .flatMap((item) => getArtworkUrls(item.customizationData))
+    .filter((url) => isOwnUpload(url, customerFolder(order.userId)));
+
+  const screenshot = order.manualPaymentDetails?.screenshotUrl;
+  if (includeLegacyScreenshot && isOwnUpload(screenshot, `payments/${order.userId}`)) {
+    files.push(screenshot);
+  }
+  return [...new Set(files)].filter((url) => url.startsWith("https://"));
 }
 
 /**
@@ -59,49 +56,12 @@ async function cleanupOrderAssets(
   deletedFiles: string[],
   includeLegacyScreenshot: boolean,
 ): Promise<void> {
-  if (Array.isArray(order.items)) {
-    for (const item of order.items) {
-      if (item.customDesignId) {
-        try {
-          const designUrl = `/uploads/designs/${item.customDesignId}`;
-          await del(designUrl, {
-            token: process.env.BLOB_READ_WRITE_TOKEN,
-          });
-          deletedFiles.push(designUrl);
-        } catch {
-          // Design might have already been deleted
-        }
-      }
-
-      const designLibrary = item.customizationData?.designLibrary;
-      if (Array.isArray(designLibrary)) {
-        for (const design of designLibrary) {
-          if (isVercelBlobUrl(design?.url)) {
-            try {
-              await del(design.url, {
-                token: process.env.BLOB_READ_WRITE_TOKEN,
-              });
-              deletedFiles.push(design.url);
-            } catch {
-              // Design might have already been deleted
-            }
-          }
-        }
-      }
-    }
-  }
-
-  if (includeLegacyScreenshot) {
-    const screenshotUrl = order.manualPaymentDetails?.screenshotUrl;
-    if (isVercelBlobUrl(screenshotUrl)) {
-      try {
-        await del(screenshotUrl, {
-          token: process.env.BLOB_READ_WRITE_TOKEN,
-        });
-        deletedFiles.push(screenshotUrl);
-      } catch {
-        // Screenshot might have already been deleted
-      }
+  for (const url of getDeletableFiles(order, includeLegacyScreenshot)) {
+    try {
+      await deleteBlob(url);
+      deletedFiles.push(url);
+    } catch {
+      // The file might have already been deleted
     }
   }
 }
@@ -154,7 +114,8 @@ export async function GET(request: NextRequest) {
           deletedCount++;
         } catch (error) {
           errorCount++;
-          errors.push(`Order ${order._id}: ${String(error)}`);
+          console.error(`Blob cleanup failed for order ${order._id}:`, error);
+          errors.push(`Order ${order._id}`);
         }
       }
     }

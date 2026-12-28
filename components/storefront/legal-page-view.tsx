@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, FileText, ShieldCheck, Truck, RotateCcw } from "lucide-react";
 import { getDatabase } from "@/lib/mongodb";
+import { sanitizePageHtml } from "@/lib/sanitize-page";
 import { mergePublicSettings } from "@/lib/storefront";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import type { StorefrontCategory } from "@/components/storefront/types";
@@ -141,7 +142,7 @@ export async function LegalPageView({ type }: { type: LegalPageType }) {
               {legalPage ? (
                 <div
                   className="prose prose-sm sm:prose-base max-w-none prose-headings:text-[#0f2744] prose-p:text-[#334155] prose-a:text-[#0369a1] prose-li:text-[#334155]"
-                  dangerouslySetInnerHTML={{ __html: legalPage.content }}
+                  dangerouslySetInnerHTML={{ __html: sanitizePageHtml(legalPage.content) }}
                 />
               ) : (
                 <div className="space-y-4">

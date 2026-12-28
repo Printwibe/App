@@ -1,10 +1,10 @@
 import crypto from "node:crypto";
 import type { NextRequest } from "next/server";
 import { ObjectId, type Db } from "mongodb";
-import { getCurrentUser, verifyToken } from "@/lib/auth";
 import {
   getEffectiveCustomizationFee,
   getEffectiveUnitPrice,
+  resolveItemCustomization,
 } from "@/lib/customization";
 import {
   resolveCategoryForProduct,
@@ -12,6 +12,7 @@ import {
 } from "@/lib/products";
 import type {
   CartItem,
+  Order,
   OrderItem,
   Product,
   ProductVariant,
@@ -31,28 +32,6 @@ export function isAllowedPaymentMethod(
   );
 }
 
-/**
- * Resolves the authenticated customer from `request.cookies` (works in both
- * Next.js route handlers and direct `NextRequest` tests), falling back to
- * `getCurrentUser()` when no cookie is present on the request object.
- */
-export async function getRequestUser(
-  request: NextRequest,
-  db: Db
-): Promise<User | null> {
-  const token = request.cookies.get("auth-token")?.value;
-  if (token) {
-    const decoded = verifyToken(token);
-    if (!decoded?.userId || !ObjectId.isValid(decoded.userId)) return null;
-    const user = await db
-      .collection<User>("users")
-      .findOne({ _id: new ObjectId(decoded.userId) });
-    if (!user || user.status === "inactive") return null;
-    return user;
-  }
-  return getCurrentUser();
-}
-
 export interface PricedOrderItem {
   productId: ObjectId;
   product: Product;
@@ -69,6 +48,7 @@ export interface PricedOrderItem {
   quantity: number;
   isCustomized: boolean;
   buyPlain?: boolean;
+  customizationData?: CartItem["customizationData"];
   unitPrice: number;
   customizationFee: number;
   itemTotal: number;
@@ -292,7 +272,19 @@ export async function releasePromoCodeUsage(
   return Boolean(result);
 }
 
+interface RazorpayPayment {
+  id: string;
+  order_id: string | null;
+  status: string;
+  amount: number | string;
+  currency: string;
+}
+
 export type RazorpayLike = {
+  payments: {
+    fetch: (paymentId: string) => Promise<RazorpayPayment>;
+    capture: (paymentId: string, amount: number, currency: string) => Promise<RazorpayPayment>;
+  };
   orders: {
     create: (params: {
       amount: number;
@@ -362,9 +354,9 @@ export async function calculateServerOrderTotals(
     });
     const resolvedMode = resolveCustomizationMode(product, categoryDoc);
 
-    const buyPlain = Boolean(item.buyPlain || item.customizationData?.buyPlain);
-    const isCustomized = Boolean(
-      item.isCustomized && !buyPlain && resolvedMode !== "none"
+    const { isCustomized, buyPlain, customizationData } = resolveItemCustomization(
+      resolvedMode,
+      item
     );
 
     const unitPrice = getEffectiveUnitPrice(product.basePrice, matchedVariant);
@@ -397,7 +389,8 @@ export async function calculateServerOrderTotals(
       },
       quantity: qty,
       isCustomized,
-      buyPlain: buyPlain || undefined,
+      buyPlain,
+      customizationData,
       unitPrice,
       customizationFee,
       itemTotal,
@@ -461,80 +454,83 @@ export async function calculateServerOrderTotals(
   };
 }
 
-/**
- * Verifies a Razorpay payment signature using HMAC-SHA256 and `crypto.timingSafeEqual`.
- */
+/** Checks an HMAC-SHA256 hex signature in constant time. */
+export function verifyHmacSignature(content: string, signature: string, secret: string): boolean {
+  if (!signature || !secret) return false;
+  const expected = Buffer.from(crypto.createHmac("sha256", secret).update(content).digest("hex"));
+  const actual = Buffer.from(signature);
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+}
+
+/** Verifies the signature that Razorpay checkout gives to the browser. */
 export function verifyRazorpaySignature(
   orderId: string,
   paymentId: string,
   signature: string,
   secret = process.env.RAZORPAY_KEY_SECRET || ""
 ): boolean {
-  if (!orderId || !paymentId || !signature || !secret) return false;
-  const expected = crypto
-    .createHmac("sha256", secret)
-    .update(`${orderId}|${paymentId}`)
-    .digest("hex");
-
-  const expectedBuf = Buffer.from(expected, "utf8");
-  const actualBuf = Buffer.from(signature, "utf8");
-  if (expectedBuf.length !== actualBuf.length) return false;
-  return crypto.timingSafeEqual(expectedBuf, actualBuf);
+  return verifyHmacSignature(`${orderId}|${paymentId}`, signature, secret);
 }
 
-type StockItem = Pick<OrderItem, "productId" | "variant" | "quantity">;
+export type StockItem = Pick<OrderItem, "productId" | "name" | "variant" | "quantity">;
 
-function buildVariantFilter(productId: ObjectId, variant: StockItem["variant"]) {
-  const sku = variant?.sku?.trim();
-  if (sku) {
-    return {
-      _id: productId,
-      "variants.sku": sku,
-    };
-  }
+/** Older variants have no SKU, and may not store an empty size or color at all. */
+function buildVariantMatch(variant: StockItem["variant"]) {
+  if (variant?.sku?.trim()) return { sku: variant.sku };
   return {
-    _id: productId,
-    "variants.size": variant?.size ?? "",
-    "variants.color": variant?.color ?? "",
+    size: variant?.size || { $in: ["", null] },
+    color: variant?.color || { $in: ["", null] },
   };
 }
 
-export async function deductOrderStock(
+function changeStock(db: Db, item: StockItem, change: number) {
+  const match = {
+    ...buildVariantMatch(item.variant),
+    ...(change < 0 && { stock: { $gte: -change } }),
+  };
+  return db.collection("products").updateOne(
+    { _id: new ObjectId(String(item.productId)), variants: { $elemMatch: match } },
+    { $inc: { "variants.$.stock": change }, $set: { updatedAt: new Date() } }
+  );
+}
+
+/**
+ * Takes stock for a whole order, or for none of it. Each step checks and lowers
+ * the stock in one database operation, so two customers can never buy the same
+ * last item. Returns the first item without enough stock, or null on success.
+ */
+export async function reserveOrderStock(
   db: Db,
   items: StockItem[]
-): Promise<void> {
-  const productsCollection = db.collection<Product>("products");
-  for (const item of items) {
-    const productId =
-      item.productId instanceof ObjectId
-        ? item.productId
-        : new ObjectId(String(item.productId));
-    await productsCollection.updateOne(
-      buildVariantFilter(productId, item.variant),
-      {
-        $inc: { "variants.$.stock": -item.quantity },
-        $set: { updatedAt: new Date() },
+): Promise<StockItem | null> {
+  const reserved: StockItem[] = [];
+  try {
+    for (const item of items) {
+      const result = await changeStock(db, item, -item.quantity);
+      if (result.modifiedCount === 0) {
+        await restoreOrderStock(db, reserved);
+        return item;
       }
-    );
+      reserved.push(item);
+    }
+    return null;
+  } catch (error) {
+    await restoreOrderStock(db, reserved);
+    throw error;
   }
 }
 
-export async function restoreOrderStock(
-  db: Db,
-  items: StockItem[]
-): Promise<void> {
-  const productsCollection = db.collection<Product>("products");
+export async function restoreOrderStock(db: Db, items: StockItem[]): Promise<void> {
   for (const item of items) {
-    const productId =
-      item.productId instanceof ObjectId
-        ? item.productId
-        : new ObjectId(String(item.productId));
-    await productsCollection.updateOne(
-      buildVariantFilter(productId, item.variant),
-      {
-        $inc: { "variants.$.stock": item.quantity },
-        $set: { updatedAt: new Date() },
-      }
-    );
+    await changeStock(db, item, item.quantity);
   }
+}
+
+/**
+ * Whether cancelling this order must put its items back in stock. Older orders
+ * have no `stockReserved` field; for them the status tells.
+ */
+export function holdsStock(order: Pick<Order, "orderStatus" | "stockReserved">): boolean {
+  if (order.orderStatus === "cancelled" || order.orderStatus === "delivered") return false;
+  return order.stockReserved ?? order.orderStatus !== "pending";
 }

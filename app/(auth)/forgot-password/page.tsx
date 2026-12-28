@@ -5,7 +5,7 @@ import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
 
 export const metadata: Metadata = {
-  title: "Forgot Password | PrintWibe",
+  title: "Forgot Password",
   description: "Request a password reset link for your PrintWibe account.",
 };
 

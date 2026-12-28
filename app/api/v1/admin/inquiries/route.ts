@@ -1,13 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
-import { verifyAdminToken } from "@/lib/auth";
+import { containsText } from "@/lib/search";
+import { requireAdmin } from "@/lib/admin-auth";
 import type { BulkInquiry, ContactInquiry } from "@/lib/types";
-
-function requireAdmin(request: NextRequest) {
-  const token = request.cookies.get("admin-token")?.value;
-  if (!token) return null;
-  return verifyAdminToken(token);
-}
 
 /**
  * GET /api/v1/admin/inquiries?type=bulk|contact&status=all|new|contacted|quoted|closed&search=...
@@ -15,7 +10,7 @@ function requireAdmin(request: NextRequest) {
  */
 export async function GET(request: NextRequest) {
   try {
-    if (!requireAdmin(request)) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -34,7 +29,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (searchParam) {
-      const regex = { $regex: searchParam, $options: "i" };
+      const regex = containsText(searchParam);
       if (typeParam === "bulk") {
         filter.$or = [
           { name: regex },

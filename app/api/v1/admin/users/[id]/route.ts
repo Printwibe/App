@@ -1,6 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getDatabase } from "@/lib/mongodb"
-import { verifyAdminToken } from "@/lib/auth"
+import { requireAdmin } from "@/lib/admin-auth"
+import { validateRequestBody } from "@/lib/validate"
+import { adminUpdateUserSchema } from "@/lib/validations"
 import type { User } from "@/lib/types"
 import { ObjectId } from "mongodb"
 
@@ -10,13 +12,7 @@ import { ObjectId } from "mongodb"
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.cookies.get("admin-token")?.value
-    if (!token) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const adminAuth = verifyAdminToken(token)
-    if (!adminAuth) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
@@ -54,26 +50,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
  */
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.cookies.get("admin-token")?.value
-    if (!token) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const adminAuth = verifyAdminToken(token)
-    if (!adminAuth) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
     const { id } = await params
-    const body = await request.json()
-
-    // Don't allow password update through this endpoint
-    const { password, ...updateData } = body
-
-    // Validate status if provided
-    if (updateData.status && !["active", "inactive"].includes(updateData.status)) {
-      return NextResponse.json({ error: "Invalid status value" }, { status: 400 })
+    if (!ObjectId.isValid(id)) {
+      return NextResponse.json({ error: "Invalid user ID" }, { status: 400 })
     }
+    const validation = await validateRequestBody(adminUpdateUserSchema, request)
+    if (!validation.success) return validation.error
+    const updateData = validation.data
 
     const db = await getDatabase()
     const result = await db.collection<User>("users").updateOne(
@@ -83,6 +70,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           ...updateData,
           updatedAt: new Date(),
         },
+        // Old sessions stay signed out even if the account is activated again.
+        ...(updateData.status === "inactive" && { $inc: { tokenVersion: 1 } }),
       }
     )
 
@@ -103,13 +92,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
  */
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = request.cookies.get("admin-token")?.value
-    if (!token) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const adminAuth = verifyAdminToken(token)
-    if (!adminAuth) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 

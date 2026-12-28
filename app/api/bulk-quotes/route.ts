@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
+import { isOwnUpload } from "@/lib/artwork-url";
 import { getDatabase } from "@/lib/mongodb";
 import { createBulkInquirySchema } from "@/lib/validations";
 import { Notifications } from "@/lib/models/notifications";
@@ -7,14 +8,13 @@ import {
   checkRateLimit,
   getIdentifier,
   getRateLimitHeaders,
-  rateLimits,
 } from "@/lib/rate-limit";
 import type { BulkInquiry } from "@/lib/types";
 
 export async function POST(request: NextRequest) {
   try {
     const ip = getIdentifier(request);
-    const rateLimit = checkRateLimit(`bulk-quote:${ip}`, rateLimits.bulkQuote);
+    const rateLimit = await checkRateLimit("bulkQuote", ip);
     const rlHeaders = getRateLimitHeaders(rateLimit.remaining, rateLimit.resetTime);
 
     if (!rateLimit.allowed) {
@@ -48,6 +48,12 @@ export async function POST(request: NextRequest) {
     }
 
     const data = parsed.data;
+    if (data.designFileUrl && !isOwnUpload(data.designFileUrl, "bulk-quotes")) {
+      return NextResponse.json(
+        { error: "Please attach your design file again." },
+        { status: 400, headers: rlHeaders }
+      );
+    }
     const now = new Date();
 
     const doc: BulkInquiry = {

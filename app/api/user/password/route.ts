@@ -1,26 +1,25 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { hashPassword, verifyPassword } from "@/lib/auth"
-import { getRequestUser } from "@/lib/checkout"
+import { getRequestUser, hashPassword, setUserSessionCookie, verifyPassword } from "@/lib/auth"
+import { limitRequest } from "@/lib/rate-limit"
+import { validateRequestBody } from "@/lib/validate"
+import { changePasswordSchema } from "@/lib/validations"
 import { getDatabase } from "@/lib/mongodb"
+import type { User } from "@/lib/types"
 
 export async function PUT(request: NextRequest) {
   try {
     const db = await getDatabase()
-    const user = await getRequestUser(request, db)
+    const user = await getRequestUser(request)
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const body = await request.json()
-    const { currentPassword, newPassword } = body
+    const limited = await limitRequest("changePassword", String(user._id))
+    if (limited) return limited
 
-    if (!currentPassword || !newPassword) {
-      return NextResponse.json({ error: "All fields are required" }, { status: 400 })
-    }
-
-    if (typeof newPassword !== "string" || newPassword.length < 8) {
-      return NextResponse.json({ error: "Password must be at least 8 characters" }, { status: 400 })
-    }
+    const validation = await validateRequestBody(changePasswordSchema, request)
+    if (!validation.success) return validation.error
+    const { currentPassword, newPassword } = validation.data
 
     if (!user.password) {
       return NextResponse.json({ error: "Invalid password state" }, { status: 400 })
@@ -33,17 +32,22 @@ export async function PUT(request: NextRequest) {
 
     const hashedPassword = await hashPassword(newPassword)
 
-    await db.collection("users").updateOne(
+    // Raising tokenVersion signs out every other device.
+    const updated = await db.collection<User>("users").findOneAndUpdate(
       { _id: user._id },
       {
         $set: {
           password: hashedPassword,
           updatedAt: new Date(),
         },
+        $inc: { tokenVersion: 1 },
       },
+      { returnDocument: "after" },
     )
 
-    return NextResponse.json({ message: "Password updated successfully" })
+    const response = NextResponse.json({ message: "Password updated successfully" })
+    if (updated) setUserSessionCookie(response, updated)
+    return response
   } catch (error) {
     console.error("Password update error:", error)
     return NextResponse.json({ error: "Server error" }, { status: 500 })

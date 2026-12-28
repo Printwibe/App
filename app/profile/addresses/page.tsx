@@ -113,14 +113,17 @@ export default function AddressesPage() {
         body: JSON.stringify(payload),
       });
 
-      if (!res.ok) throw new Error("Save failed");
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "Please try again.");
+      }
       await loadAddresses();
       resetForm();
       toast({ title: editingId ? "Address updated" : "Address added" });
-    } catch {
+    } catch (error) {
       toast({
         title: editingId ? "Could not update address" : "Could not save address",
-        description: "Please try again.",
+        description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
     } finally {

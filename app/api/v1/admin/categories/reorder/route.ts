@@ -1,18 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDatabase } from "@/lib/mongodb";
-import { verifyAdminToken } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-auth";
 import { reorderCategoriesSchema } from "@/lib/validations";
-
-function requireAdmin(request: NextRequest) {
-  const token = request.cookies.get("admin-token")?.value;
-  if (!token) return null;
-  return verifyAdminToken(token);
-}
 
 export async function PATCH(request: NextRequest) {
   try {
-    if (!requireAdmin(request)) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

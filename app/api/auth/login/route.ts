@@ -1,55 +1,42 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getDatabase } from "@/lib/mongodb"
-import { verifyPassword, generateToken } from "@/lib/auth"
+import { setUserSessionCookie, verifyLoginPassword } from "@/lib/auth"
 import type { User } from "@/lib/types"
 import { validateRequestBody } from "@/lib/validate"
 import { loginSchema } from "@/lib/validations"
-import { checkRateLimit, getIdentifier, rateLimits, getRateLimitHeaders } from "@/lib/rate-limit"
-import { logError, logWarning } from "@/lib/logger"
+import { clearLoginLimit, limitLogin } from "@/lib/rate-limit"
+import { logError } from "@/lib/logger"
 
 export async function POST(request: NextRequest) {
   try {
-    // Rate limiting
-    const identifier = getIdentifier(request)
-    const rateLimit = checkRateLimit(identifier, rateLimits.auth)
-    
-    if (!rateLimit.allowed) {
-      logWarning("Rate limit exceeded for login", { identifier })
-      return NextResponse.json(
-        { error: "Too many login attempts. Please try again later." },
-        {
-          status: 429,
-          headers: getRateLimitHeaders(rateLimit.remaining, rateLimit.resetTime),
-        }
-      )
-    }
-
     // Validate request body
     const validation = await validateRequestBody(loginSchema, request)
     if (!validation.success) {
       return validation.error
     }
 
-    const { email, password } = validation.data
+    const { password } = validation.data
+    const email = validation.data.email.toLowerCase()
+
+    const limited = await limitLogin(request, "customer", email)
+    if (limited) return limited
 
     const db = await getDatabase()
     const usersCollection = db.collection<User>("users")
 
     // Find user by email
-    const user = await usersCollection.findOne({ email })
-    if (!user) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
-    }
+    // Older accounts may be stored with the capital letters the customer typed.
+    const user =
+      (await usersCollection.findOne({ email })) ??
+      (await usersCollection.findOne({ email: validation.data.email }))
 
-    // Check if user has a password (not OAuth user)
-    if (!user.password) {
-      return NextResponse.json({ error: "This account uses social login. Please sign in with your social account." }, { status: 401 })
-    }
-
-    // Verify password
-    const isValid = await verifyPassword(password, user.password)
-    if (!isValid) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
+    // One answer for every failure, so nobody can find out who has an account.
+    const isValid = await verifyLoginPassword(password, user?.password ?? undefined)
+    if (!user || !isValid) {
+      return NextResponse.json(
+        { error: "Invalid email or password. If you signed up with Google, please use Google sign-in." },
+        { status: 401 }
+      )
     }
 
     // Reject deactivated customer accounts
@@ -60,8 +47,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Generate JWT token
-    const token = generateToken(user._id!.toString(), user.role)
+    await clearLoginLimit(request, "customer", email)
 
     const response = NextResponse.json({
       message: "Login successful",
@@ -73,13 +59,7 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    // Set cookie
-    response.cookies.set("auth-token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-    })
+    setUserSessionCookie(response, user)
 
     return response
   } catch (error) {

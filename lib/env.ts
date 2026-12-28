@@ -12,8 +12,10 @@ const requiredEnvVars = [
 const optionalEnvVars = [
   "RAZORPAY_KEY_ID",
   "RAZORPAY_KEY_SECRET",
+  "RAZORPAY_WEBHOOK_SECRET",
   "NEXT_PUBLIC_RAZORPAY_KEY_ID",
   "BLOB_READ_WRITE_TOKEN",
+  "CRON_SECRET",
   "NEXT_PUBLIC_APP_URL",
   "NEXT_PUBLIC_APP_NAME",
   "ADMIN_EMAIL",
@@ -76,6 +78,10 @@ function validateEnv(): Env {
 
   if (adminJwtSecret.length < 32) {
     throw new Error("ADMIN_JWT_SECRET must be at least 32 characters long");
+  }
+
+  if (jwtSecret === adminJwtSecret) {
+    throw new Error("JWT_SECRET and ADMIN_JWT_SECRET must be different");
   }
 
   // Check for default/insecure values

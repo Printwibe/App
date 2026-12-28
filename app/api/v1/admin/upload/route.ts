@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { verifyAdminToken } from "@/lib/auth"
+import { requireAdmin } from "@/lib/admin-auth"
+import { createStorageName, findContentProblem } from "@/lib/file-content"
 import { saveLocalUpload, shouldUseLocalUploadFallback } from "@/lib/local-upload"
 import { put } from "@vercel/blob"
 
@@ -11,26 +12,19 @@ export async function POST(request: NextRequest) {
     if (!process.env.BLOB_READ_WRITE_TOKEN && !useLocalFallback) {
       console.error("BLOB_READ_WRITE_TOKEN is not configured")
       return NextResponse.json(
-        { error: "Storage not configured. Please add BLOB_READ_WRITE_TOKEN to your .env file." },
+        { error: "Storage is not configured." },
         { status: 500 },
       )
     }
 
-    // Verify admin token
-    const token = request.cookies.get("admin-token")?.value
-    if (!token) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const adminAuth = verifyAdminToken(token)
-    if (!adminAuth) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
     const formData = await request.formData()
-    const file = formData.get("file") as File
+    const file = formData.get("file")
 
-    if (!file) {
+    if (!(file instanceof File)) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 })
     }
 
@@ -57,11 +51,17 @@ export async function POST(request: NextRequest) {
     }
 
     // Upload to Vercel Blob (or dev-only local disk fallback)
-    const blobPath = `products/${Date.now()}-${file.name}`
+    const contentProblem = await findContentProblem(file, file.type)
+    if (contentProblem) {
+      return NextResponse.json({ error: contentProblem }, { status: 400 })
+    }
+
+    const blobPath = `products/${createStorageName(file.name)}`
     const blob = useLocalFallback
       ? await saveLocalUpload(blobPath, file)
       : await put(blobPath, file, {
           access: "public",
+          contentType: file.type,
           token: process.env.BLOB_READ_WRITE_TOKEN,
         })
 
@@ -72,11 +72,8 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error("Admin upload error:", error)
-    
-    // Provide more specific error message
-    const errorMessage = error instanceof Error ? error.message : "Internal server error"
     return NextResponse.json(
-      { error: `Upload failed: ${errorMessage}` },
+      { error: "Upload failed. Please try again." },
       { status: 500 },
     )
   }

@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
-import { verifyAdminToken } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-auth";
+import { sanitizePageHtml } from "@/lib/sanitize-page";
 import type { LegalPage, LegalPageType } from "@/lib/types";
 
 const VALID_TYPES: LegalPageType[] = ["terms", "privacy", "shipping", "returns"];
@@ -9,15 +10,9 @@ function isValidLegalType(value: string): value is LegalPageType {
   return (VALID_TYPES as string[]).includes(value);
 }
 
-function getAuthenticatedAdmin(request: NextRequest) {
-  const token = request.cookies.get("admin-token")?.value;
-  if (!token) return null;
-  return verifyAdminToken(token);
-}
-
 export async function GET(request: NextRequest) {
   try {
-    if (!getAuthenticatedAdmin(request)) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -40,14 +35,15 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    if (!getAuthenticatedAdmin(request)) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const body = await request.json();
-    const { type, title, content } = body;
+    const { type, title } = body;
+    const content = typeof body.content === "string" ? sanitizePageHtml(body.content) : "";
 
-    if (!type || !title || !content) {
+    if (!type || typeof title !== "string" || !title || !content) {
       return NextResponse.json(
         { error: "Missing required fields" },
         { status: 400 }
@@ -120,7 +116,7 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
-    if (!getAuthenticatedAdmin(request)) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -156,12 +152,12 @@ export async function PUT(request: NextRequest) {
       updatedAt: new Date(),
     };
 
-    if (title !== undefined) updateData.title = title;
+    if (title !== undefined) updateData.title = String(title);
     if (content !== undefined) {
-      updateData.content = content;
+      updateData.content = sanitizePageHtml(String(content));
       updateData.version = (existingPage.version || 1) + 1;
     }
-    if (isActive !== undefined) updateData.isActive = isActive;
+    if (isActive !== undefined) updateData.isActive = isActive === true;
 
     const result = await legalPagesCollection.findOneAndUpdate(
       { type },

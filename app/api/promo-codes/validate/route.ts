@@ -1,9 +1,13 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
+import { getIdentifier, limitRequest } from "@/lib/rate-limit";
 import { evaluatePromoCode } from "@/lib/checkout";
 
 export async function POST(request: NextRequest) {
   try {
+    const limited = await limitRequest("promo", getIdentifier(request));
+    if (limited) return limited;
+
     const body = await request.json();
     const { code, orderValue } = body;
 

@@ -1,30 +1,28 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
-import { verifyToken } from "@/lib/auth";
+import { getRequestUser } from "@/lib/auth";
 import {
   getUploadBlobHandler,
   type BlobPutFn,
   validateUploadFile,
 } from "@/lib/customization";
+import { createStorageName, findContentProblem } from "@/lib/file-content";
 import { saveLocalUpload, shouldUseLocalUploadFallback } from "@/lib/local-upload";
+import { limitRequest } from "@/lib/rate-limit";
 import type { CustomDesign } from "@/lib/types";
 import { put } from "@vercel/blob";
 import { ObjectId } from "mongodb";
 
-function getAuthenticatedUserId(request: NextRequest): ObjectId | null {
-  const token = request.cookies.get("auth-token")?.value;
-  if (!token) return null;
-  const decoded = verifyToken(token);
-  if (!decoded?.userId || !ObjectId.isValid(decoded.userId)) return null;
-  return new ObjectId(decoded.userId);
-}
-
 export async function POST(request: NextRequest) {
   try {
-    const userId = getAuthenticatedUserId(request);
-    if (!userId) {
+    const user = await getRequestUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userId = user._id;
+
+    const limited = await limitRequest("upload", userId.toHexString());
+    if (limited) return limited;
 
     const formData = await request.formData();
     const file = formData.get("file");
@@ -56,18 +54,25 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: validation.error }, { status: 400 });
     }
 
-    const timestamp = Date.now();
-    const sanitizedFilename = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const contentProblem = await findContentProblem(
+      file,
+      validation.normalizedMimeType || file.type
+    );
+    if (contentProblem) {
+      return NextResponse.json({ error: contentProblem }, { status: 400 });
+    }
+
+    const storageName = createStorageName(file.name);
     const safeDesignType = designType.replace(/[^a-zA-Z0-9_-]/g, "") || "front";
 
     let blobPath: string;
     if (saveToLibrary) {
-      blobPath = `designs/${userId.toHexString()}/library/${safeDesignType}/${timestamp}-${sanitizedFilename}`;
+      blobPath = `designs/${userId.toHexString()}/library/${safeDesignType}/${storageName}`;
     } else if (orderId) {
       const safeOrderId = orderId.replace(/[^a-zA-Z0-9_-]/g, "");
-      blobPath = `designs/${userId.toHexString()}/orders/${safeOrderId}/${safeDesignType}/${timestamp}-${sanitizedFilename}`;
+      blobPath = `designs/${userId.toHexString()}/orders/${safeOrderId}/${safeDesignType}/${storageName}`;
     } else {
-      blobPath = `designs/${userId.toHexString()}/${timestamp}-${sanitizedFilename}`;
+      blobPath = `designs/${userId.toHexString()}/${storageName}`;
     }
 
     const overridePut = getUploadBlobHandler();

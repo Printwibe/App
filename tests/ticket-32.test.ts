@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { ObjectId } from "mongodb";
-import { startTestDb, clearTestDb, stopTestDb } from "./helpers";
+import { startTestDb, clearTestDb, stopTestDb, createTestAdminToken } from "./helpers";
 
 function makeAdminRequest(
   url: string,
@@ -33,8 +33,7 @@ describe("Ticket #32: Admin catalog, storefront controls & owner-friendly UX", (
 
   before(async () => {
     await startTestDb();
-    const { generateAdminToken } = await import("@/lib/auth");
-    adminToken = generateAdminToken(new ObjectId().toHexString());
+    adminToken = await createTestAdminToken();
   });
 
   beforeEach(async () => {

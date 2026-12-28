@@ -2,7 +2,7 @@ import { describe, it, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 import { ObjectId } from "mongodb";
-import { startTestDb, clearTestDb, stopTestDb, createBlobMock } from "./helpers";
+import { startTestDb, clearTestDb, stopTestDb, createBlobMock, createTestAdminToken } from "./helpers";
 import { MAX_UPLOAD_SIZE_BYTES } from "@/lib/customization";
 
 function makeRequest(
@@ -38,8 +38,7 @@ describe("Bulk Quotes, Admin Inquiries & Legacy Orders (ticket #23)", () => {
 
   before(async () => {
     await startTestDb();
-    const { generateAdminToken } = await import("@/lib/auth");
-    adminToken = generateAdminToken(new ObjectId().toHexString());
+    adminToken = await createTestAdminToken();
     const { setBulkUploadBlobHandler } = await import("@/lib/customization");
     setBulkUploadBlobHandler(blobMock.put);
   });
@@ -47,11 +46,6 @@ describe("Bulk Quotes, Admin Inquiries & Legacy Orders (ticket #23)", () => {
   beforeEach(async () => {
     await clearTestDb();
     blobMock.reset();
-    const { resetBulkUploadRateLimit, resetBulkQuoteRateLimit } = await import(
-      "@/lib/rate-limit"
-    );
-    resetBulkUploadRateLimit();
-    resetBulkQuoteRateLimit();
   });
 
   after(async () => {
@@ -190,7 +184,7 @@ describe("Bulk Quotes, Admin Inquiries & Legacy Orders (ticket #23)", () => {
             categoryName: "T-Shirts & Hoodies",
             quantity: 75,
             neededBy: "2027-01-20",
-            designFileUrl: "https://blob.example.test/bulk/logo.pdf",
+            designFileUrl: "https://test.public.blob.vercel-storage.com/bulk-quotes/logo.pdf",
             designFileName: "logo.pdf",
             notes: "Mix of M, L, XL in Navy.",
           }),
@@ -209,7 +203,7 @@ describe("Bulk Quotes, Admin Inquiries & Legacy Orders (ticket #23)", () => {
         .findOne({ _id: new ObjectId(body.inquiryId) });
       assert.ok(saved);
       assert.equal(saved.companyName, "Acme India");
-      assert.equal(saved.designFileUrl, "https://blob.example.test/bulk/logo.pdf");
+      assert.equal(saved.designFileUrl, "https://test.public.blob.vercel-storage.com/bulk-quotes/logo.pdf");
 
       const notif = await db
         .collection("notifications")

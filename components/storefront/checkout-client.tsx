@@ -288,6 +288,12 @@ export function CheckoutClient() {
     }
   };
 
+  const getShippingAddress = () => ({
+    ...address,
+    postalCode: address.postalCode.trim(),
+    country: "India",
+  });
+
   const submitServerOrder = async (payload: {
     paymentMethod: "razorpay" | "cod";
     razorpayOrderId?: string;
@@ -303,11 +309,7 @@ export function CheckoutClient() {
         razorpayPaymentId: payload.razorpayPaymentId,
         razorpaySignature: payload.razorpaySignature,
         promoCode: appliedPromo?.code || undefined,
-        shippingAddress: {
-          ...address,
-          postalCode: address.postalCode.trim(),
-          country: "India",
-        },
+        shippingAddress: getShippingAddress(),
       }),
     });
 
@@ -353,6 +355,7 @@ export function CheckoutClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           promoCode: appliedPromo?.code || undefined,
+          shippingAddress: getShippingAddress(),
         }),
       });
       const rzpOrderData = await rzpOrderRes.json();
@@ -393,8 +396,9 @@ export function CheckoutClient() {
               razorpaySignature: response.razorpay_signature,
             });
           } catch (err) {
-            const msg =
+            const reason =
               err instanceof Error ? err.message : "Please contact support.";
+            const msg = `${reason} If money was taken, please do not pay again: check My Orders in a few minutes or contact support.`;
             setCheckoutError(msg);
             toast({
               title: "Payment verification failed",
