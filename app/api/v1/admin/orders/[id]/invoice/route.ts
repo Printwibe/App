@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { verifyAdminToken } from "@/lib/auth";
 import { getDatabase } from "@/lib/mongodb";
-import { generateInvoiceHTML } from "@/lib/invoice";
+import { createInvoiceResponse } from "@/lib/invoice-response";
 import { buildOrderLookupQuery } from "@/lib/orders";
 import type { Order, User } from "@/lib/types";
 
@@ -41,18 +41,11 @@ export async function GET(
 
     const settings = await db.collection("settings").findOne({});
 
-    const invoiceHTML = generateInvoiceHTML(
+    return createInvoiceResponse(
       order,
       user ?? { name: "Customer", email: "" },
       settings,
     );
-
-    return new NextResponse(invoiceHTML, {
-      headers: {
-        "Content-Type": "text/html; charset=utf-8",
-        "Content-Disposition": `inline; filename="invoice-${order.orderId}.html"`,
-      },
-    });
   } catch (error) {
     console.error("Admin invoice generation error:", error);
     return NextResponse.json(

@@ -1,0 +1,52 @@
+import { describe, it, before } from "node:test";
+import assert from "node:assert/strict";
+import { applyTestEnv } from "./helpers";
+
+const PAYLOAD = `"><img src=x onerror=alert(1)>`;
+
+describe("HTML escaping in invoices and emails", () => {
+  before(() => applyTestEnv("mongodb://127.0.0.1:27017/unused"));
+
+  it("escapes every customer-controlled invoice field and restricts scripts", async () => {
+    const { createInvoiceResponse } = await import("@/lib/invoice-response");
+    const res = createInvoiceResponse(
+      {
+        orderId: `PW-1${PAYLOAD}`,
+        createdAt: new Date("2026-01-02"),
+        orderStatus: PAYLOAD,
+        paymentStatus: PAYLOAD,
+        paymentMethod: PAYLOAD,
+        razorpayPaymentId: PAYLOAD,
+        promoCode: PAYLOAD,
+        discount: 1,
+        shippingAddress: {
+          house: PAYLOAD,
+          street: PAYLOAD,
+          city: PAYLOAD,
+          state: PAYLOAD,
+          postalCode: PAYLOAD,
+          country: PAYLOAD,
+        },
+        items: [
+          {
+            name: PAYLOAD,
+            quantity: PAYLOAD as unknown as number,
+            variant: { attributes: { [PAYLOAD]: PAYLOAD } },
+          },
+        ],
+      },
+      { name: PAYLOAD, email: PAYLOAD, phone: PAYLOAD },
+      { storeName: PAYLOAD, supportEmail: PAYLOAD, phone: PAYLOAD, address: PAYLOAD }
+    );
+    const html = await res.text();
+    assert.ok(!html.includes("<img"));
+    assert.ok(html.includes("&lt;img"));
+    assert.ok(html.includes("2 January 2026"));
+
+    const csp = res.headers.get("content-security-policy") ?? "";
+    const nonce = /script-src 'nonce-([^']+)'/.exec(csp)?.[1];
+    assert.ok(nonce && html.includes(`<script nonce="${nonce}">`));
+    assert.doesNotMatch(csp, /script-src[^;]*unsafe-inline/);
+    assert.doesNotMatch(res.headers.get("content-disposition") ?? "", /[<>]/);
+  });
+});
