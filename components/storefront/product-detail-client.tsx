@@ -17,6 +17,7 @@ import {
   Truck,
   Upload,
 } from "lucide-react";
+import { announceAddedToCart } from "@/lib/consent";
 import {
   buildBulkQuoteHref,
   getEffectiveCustomizationFee,
@@ -336,6 +337,7 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
       }
 
       window.dispatchEvent(new Event("cart-updated"));
+      announceAddedToCart(product.slug);
       setFeedback({
         type: "success",
         message: "Added to cart.",

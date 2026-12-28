@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Mail, MapPin, Phone, Clock, MessageCircle } from "lucide-react";
 import { buildWhatsAppHref, type PublicStoreSettings } from "@/lib/storefront";
+import { CookieSettingsButton } from "./cookie-settings-button";
 import type { StorefrontCategory } from "./types";
 
 interface SiteFooterProps {
@@ -256,6 +257,7 @@ export function SiteFooter({ initialSettings, initialCategories }: SiteFooterPro
             <Link href="/returns" className="transition-colors hover:text-white">
               Returns
             </Link>
+            <CookieSettingsButton className="transition-colors hover:text-white" />
           </div>
         </div>
       </div>

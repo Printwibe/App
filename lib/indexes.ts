@@ -1,4 +1,5 @@
 import type { CreateIndexesOptions, Db, IndexSpecification } from "mongodb";
+import { VISIT_DATA_DAYS } from "@/lib/consent";
 
 interface IndexRule {
   collection: string;
@@ -46,6 +47,7 @@ const SEARCH_INDEXES: IndexRule[] = [
   { collection: "bulkInquiries", key: { createdAt: -1 } },
   { collection: "contacts", key: { createdAt: -1 } },
   { collection: "password_resets", key: { tokenHash: 1 } },
+  { collection: "visits", key: { visitorId: 1 } },
 ];
 
 /** Records that delete themselves. */
@@ -56,6 +58,11 @@ const EXPIRY_INDEXES: IndexRule[] = [
     collection: "checkoutSessions",
     key: { createdAt: 1 },
     options: { expireAfterSeconds: 60 * 60 * 24 * 30 },
+  },
+  {
+    collection: "visits",
+    key: { startedAt: 1 },
+    options: { expireAfterSeconds: 60 * 60 * 24 * VISIT_DATA_DAYS },
   },
 ];
 

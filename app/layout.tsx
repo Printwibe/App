@@ -1,14 +1,13 @@
 import type React from "react";
 import type { Metadata } from "next";
-import Script from "next/script";
 import {
   Plus_Jakarta_Sans,
   Noto_Sans_Devanagari,
   Geist_Mono,
 } from "next/font/google";
-import { Analytics } from "@vercel/analytics/next";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as SonnerToaster } from "@/components/ui/sonner";
+import { CookieNotice } from "@/components/storefront/cookie-notice";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { isGoogleOAuthConfigured } from "@/lib/auth/next-auth";
 import { getSiteUrl, SITE_NAME } from "@/lib/seo";
@@ -92,37 +91,14 @@ export default function RootLayout({
       lang="en"
       className={`${plusJakartaSans.variable} ${notoSansDevanagari.variable} ${geistMono.variable}`}
     >
-      <head>
-        {/* Google Analytics (enabled only when NEXT_PUBLIC_GA_MEASUREMENT_ID is configured) */}
-        {gaMeasurementId && (
-          <>
-            <Script
-              async
-              src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaMeasurementId)}`}
-              strategy="afterInteractive"
-            />
-            <Script
-              id="google-analytics"
-              strategy="afterInteractive"
-              dangerouslySetInnerHTML={{
-                __html: `
-                  window.dataLayer = window.dataLayer || [];
-                  function gtag(){dataLayer.push(arguments);}
-                  gtag('js', new Date());
-                  gtag('config', ${JSON.stringify(gaMeasurementId)});
-                `,
-              }}
-            />
-          </>
-        )}
-      </head>
       <body className="font-sans antialiased bg-background text-foreground" suppressHydrationWarning>
         <AuthProvider enabled={isGoogleOAuthConfigured()}>
           {children}
         </AuthProvider>
         <Toaster />
         <SonnerToaster theme="light" richColors />
-        <Analytics />
+        {/* Asks for permission first, then loads the analytics. */}
+        <CookieNotice gaMeasurementId={gaMeasurementId} />
       </body>
     </html>
   );

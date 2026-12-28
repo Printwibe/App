@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
+  ChartNoAxesCombined,
   FolderKanban,
   Package,
   ShoppingCart,
@@ -17,16 +18,37 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-const navItems = [
-  { href: "/v1/admin", label: "Overview", icon: LayoutDashboard },
-  { href: "/v1/admin/categories", label: "Categories", icon: FolderKanban },
-  { href: "/v1/admin/products", label: "Products", icon: Package },
-  { href: "/v1/admin/orders", label: "Orders", icon: ShoppingCart },
-  { href: "/v1/admin/inquiries", label: "Inquiries", icon: Inbox },
-  { href: "/v1/admin/storefront", label: "Storefront", icon: Store },
-  { href: "/v1/admin/customers", label: "Customers", icon: Users },
-  { href: "/v1/admin/promo-codes", label: "Promo Codes", icon: Tag },
-  { href: "/v1/admin/settings", label: "Settings", icon: Settings },
+const navSections = [
+  {
+    title: "Dashboard",
+    items: [
+      { href: "/v1/admin", label: "Overview", icon: LayoutDashboard },
+      { href: "/v1/admin/analytics", label: "Analytics", icon: ChartNoAxesCombined },
+    ],
+  },
+  {
+    title: "Sales",
+    items: [
+      { href: "/v1/admin/orders", label: "Orders", icon: ShoppingCart },
+      { href: "/v1/admin/inquiries", label: "Inquiries", icon: Inbox },
+      { href: "/v1/admin/customers", label: "Customers", icon: Users },
+      { href: "/v1/admin/promo-codes", label: "Promo Codes", icon: Tag },
+    ],
+  },
+  {
+    title: "Catalog",
+    items: [
+      { href: "/v1/admin/products", label: "Products", icon: Package },
+      { href: "/v1/admin/categories", label: "Categories", icon: FolderKanban },
+    ],
+  },
+  {
+    title: "Website",
+    items: [
+      { href: "/v1/admin/storefront", label: "Storefront", icon: Store },
+      { href: "/v1/admin/settings", label: "Settings", icon: Settings },
+    ],
+  },
 ];
 
 interface AdminSidebarProps {
@@ -65,28 +87,39 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
   );
 
   const renderNav = (onLinkClick?: () => void) => (
-    <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-      {navItems.map((item) => {
-        const isActive =
-          pathname === item.href ||
-          (item.href !== "/v1/admin" && pathname.startsWith(item.href));
+    <nav aria-label="Admin menu" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      {navSections.map((section) => (
+        <div key={section.title}>
+          <h2 className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">
+            {section.title}
+          </h2>
+          <ul className="space-y-0.5">
+            {section.items.map((item) => {
+              const isActive =
+                pathname === item.href ||
+                (item.href !== "/v1/admin" && pathname.startsWith(item.href));
 
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onLinkClick}
-            className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-              isActive
-                ? "bg-[#0369a1] text-white"
-                : "text-[#cbd5e1] hover:bg-white/10 hover:text-white"
-            }`}
-          >
-            <item.icon className="h-[18px] w-[18px] shrink-0" />
-            <span>{item.label}</span>
-          </Link>
-        );
-      })}
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    onClick={onLinkClick}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                      isActive
+                        ? "bg-[#0369a1] text-white"
+                        : "text-[#cbd5e1] hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    <item.icon className="h-[18px] w-[18px] shrink-0" />
+                    <span>{item.label}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </nav>
   );
 
