@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
+import { contactSchema } from "@/lib/validations";
 import { sendContactNotificationEmail } from "@/lib/email";
 import { checkRateLimit, getIdentifier } from "@/lib/rate-limit";
 
@@ -23,16 +24,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
-    const { name, email, phone, subject, message } = body;
-
-    // Validate required fields
-    if (!name || !email || !subject || !message) {
+    const parsed = contactSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Name, email, subject, and message are required" },
+        { error: parsed.error.issues[0]?.message || "Please check the form and try again." },
         { status: 400 },
       );
     }
+    const { name, email, subject, message } = parsed.data;
+    const phone = parsed.data.phone || undefined;
 
     const client = await clientPromise;
     const db = client.db("printwibe");

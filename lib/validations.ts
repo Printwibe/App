@@ -180,11 +180,11 @@ export const updateOrderStatusSchema = z.object({
 
 // Contact Schema
 export const contactSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters").max(100),
-  email: z.string().email("Invalid email address"),
-  phone: z.string().min(10, "Phone number must be at least 10 digits").max(15),
-  subject: z.string().min(5, "Subject must be at least 5 characters").max(200),
-  message: z.string().min(10, "Message must be at least 10 characters").max(1000),
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
+  email: z.string().trim().email("Invalid email address").max(254),
+  phone: z.string().trim().max(20, "Phone number is too long").nullish(),
+  subject: z.string().trim().min(2, "Subject must be at least 2 characters").max(200),
+  message: z.string().trim().min(5, "Message must be at least 5 characters").max(5000),
 })
 
 // Bulk Quote & Inquiry Schemas

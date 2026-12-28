@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { env } from "./env";
+import { escapeHtmlDeep } from "./html";
 
 // Create reusable transporter
 const transporter = nodemailer.createTransport({
@@ -46,7 +47,8 @@ export interface OrderEmailData {
 /**
  * Build HTML for order confirmation email (exported for testing)
  */
-export function buildOrderConfirmationEmailHtml(data: OrderEmailData): string {
+export function buildOrderConfirmationEmailHtml(rawData: OrderEmailData): string {
+  const data = escapeHtmlDeep(rawData);
   const storeName = data.storeName?.trim() || "PrintWibe";
   const supportEmail = data.supportEmail?.trim();
   const hasCustomFees = data.items.some((i) => i.customizationFee > 0);
@@ -196,25 +198,9 @@ export async function sendOrderConfirmationEmail(data: OrderEmailData) {
   }
 }
 
-/**
- * Send new order notification email to admin
- */
-export async function sendAdminOrderNotification(data: OrderEmailData) {
-  try {
-    // Skip if email is not configured
-    if (!isEmailConfigured) {
-      console.warn(
-        "Email not configured. Skipping admin notification email. Set GMAIL_USER and GMAIL_PASSWORD to enable.",
-      );
-      return;
-    }
-
-    const adminEmail = env.ADMIN_EMAIL;
-    if (!adminEmail) {
-      console.warn("ADMIN_EMAIL not configured, skipping admin notification");
-      return false;
-    }
-
+/** Build HTML for the admin new-order email (exported for testing) */
+export function buildAdminOrderEmailHtml(rawData: OrderEmailData): string {
+  const data = escapeHtmlDeep(rawData);
     const itemsHtml = data.items
       .map(
         (item) => `
@@ -244,11 +230,7 @@ export async function sendAdminOrderNotification(data: OrderEmailData) {
       )
       .join("");
 
-    const mailOptions = {
-      from: `"PrintWibe Orders" <${env.GMAIL_USER}>`,
-      to: adminEmail,
-      subject: `🎉 New Order Received - ${data.orderNumber}`,
-      html: `
+  return `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <div style="background-color: #28a745; padding: 20px; text-align: center; color: white;">
             <h1 style="margin: 0;">🎉 New Order Received!</h1>
@@ -330,7 +312,33 @@ export async function sendAdminOrderNotification(data: OrderEmailData) {
             </div>
           </div>
         </div>
-      `,
+      `;
+}
+
+/**
+ * Send new order notification email to admin
+ */
+export async function sendAdminOrderNotification(data: OrderEmailData) {
+  try {
+    // Skip if email is not configured
+    if (!isEmailConfigured) {
+      console.warn(
+        "Email not configured. Skipping admin notification email. Set GMAIL_USER and GMAIL_PASSWORD to enable.",
+      );
+      return;
+    }
+
+    const adminEmail = env.ADMIN_EMAIL;
+    if (!adminEmail) {
+      console.warn("ADMIN_EMAIL not configured, skipping admin notification");
+      return false;
+    }
+
+    const mailOptions = {
+      from: `"PrintWibe Orders" <${env.GMAIL_USER}>`,
+      to: adminEmail,
+      subject: `🎉 New Order Received - ${data.orderNumber}`,
+      html: buildAdminOrderEmailHtml(data),
     };
 
     await transporter.sendMail(mailOptions);
@@ -342,38 +350,18 @@ export async function sendAdminOrderNotification(data: OrderEmailData) {
   }
 }
 
-/**
- * Send contact form notification email to admin
- */
-export async function sendContactNotificationEmail(data: {
+export interface ContactEmailData {
   name: string;
   email: string;
   phone?: string;
   subject: string;
   message: string;
-}) {
-  try {
-    // Skip if email is not configured
-    if (!isEmailConfigured) {
-      console.warn(
-        "Email not configured. Skipping admin contact notification. Set GMAIL_USER and GMAIL_PASSWORD to enable.",
-      );
-      return false;
-    }
+}
 
-    // Skip if admin email is not configured
-    if (!env.ADMIN_EMAIL) {
-      console.warn(
-        "ADMIN_EMAIL not configured. Contact notification will not be sent.",
-      );
-      return false;
-    }
-
-    const mailOptions = {
-      from: `"PrintWibe Contact Form" <${env.GMAIL_USER}>`,
-      to: env.ADMIN_EMAIL,
-      subject: `[CONTACT FORM] ${data.subject}`,
-      html: `
+/** Build HTML for the contact form email (exported for testing) */
+export function buildContactEmailHtml(rawData: ContactEmailData): string {
+  const data = escapeHtmlDeep(rawData);
+  return `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <div style="background-color: #f5f5f5; padding: 20px; text-align: center; border-bottom: 3px solid #007bff;">
             <h1 style="color: #333; margin: 0;">New Contact Form Submission</h1>
@@ -426,7 +414,35 @@ export async function sendContactNotificationEmail(data: {
             </div>
           </div>
         </div>
-      `,
+      `;
+}
+
+/**
+ * Send contact form notification email to admin
+ */
+export async function sendContactNotificationEmail(data: ContactEmailData) {
+  try {
+    // Skip if email is not configured
+    if (!isEmailConfigured) {
+      console.warn(
+        "Email not configured. Skipping admin contact notification. Set GMAIL_USER and GMAIL_PASSWORD to enable.",
+      );
+      return false;
+    }
+
+    // Skip if admin email is not configured
+    if (!env.ADMIN_EMAIL) {
+      console.warn(
+        "ADMIN_EMAIL not configured. Contact notification will not be sent.",
+      );
+      return false;
+    }
+
+    const mailOptions = {
+      from: `"PrintWibe Contact Form" <${env.GMAIL_USER}>`,
+      to: env.ADMIN_EMAIL,
+      subject: `[CONTACT FORM] ${data.subject}`,
+      html: buildContactEmailHtml(data),
       replyTo: data.email,
     };
 
@@ -456,8 +472,9 @@ export interface OrderShippedEmailData {
  * Build HTML for order shipped notification email (exported for testing)
  */
 export function buildOrderShippedEmailHtml(
-  data: OrderShippedEmailData,
+  rawData: OrderShippedEmailData,
 ): string {
+  const data = escapeHtmlDeep(rawData);
   const storeName = data.storeName?.trim() || "PrintWibe";
   const supportEmail = data.supportEmail?.trim();
   const safeTrackingUrl =
@@ -561,33 +578,20 @@ export async function sendOrderShippedEmail(data: OrderShippedEmailData) {
   }
 }
 
-/**
- * Send password reset link email to customer
- */
-export async function sendPasswordResetEmail(data: {
+export interface PasswordResetEmailData {
   email: string;
   name?: string | null;
   resetUrl: string;
   expiresInMinutes?: number;
   storeName?: string;
-}) {
-  try {
-    if (!isEmailConfigured) {
-      console.warn(
-        "Email not configured. Skipping password reset email. Set GMAIL_USER and GMAIL_PASSWORD to enable.",
-      );
-      return false;
-    }
+}
 
-    const expiryMinutes = data.expiresInMinutes ?? 60;
-    const greetingName = data.name?.trim() || "Customer";
-    const storeName = data.storeName?.trim() || "PrintWibe";
-
-    const mailOptions = {
-      from: `"${storeName}" <${env.GMAIL_USER}>`,
-      to: data.email,
-      subject: `Reset your ${storeName} password`,
-      html: `
+/** Build HTML for the password reset email (exported for testing) */
+export function buildPasswordResetEmailHtml(rawData: PasswordResetEmailData): string {
+  const data = escapeHtmlDeep(rawData);
+  const expiryMinutes = data.expiresInMinutes ?? 60;
+  const greetingName = data.name?.trim() || "Customer";
+  return `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #0f2744;">
           <div style="background-color: #0f2744; padding: 24px; text-align: center;">
             <h1 style="color: #ffffff; margin: 0; font-size: 22px;">PrintWibe</h1>
@@ -613,7 +617,28 @@ export async function sendPasswordResetEmail(data: {
             </div>
           </div>
         </div>
-      `,
+      `;
+}
+
+/**
+ * Send password reset link email to customer
+ */
+export async function sendPasswordResetEmail(data: PasswordResetEmailData) {
+  try {
+    if (!isEmailConfigured) {
+      console.warn(
+        "Email not configured. Skipping password reset email. Set GMAIL_USER and GMAIL_PASSWORD to enable.",
+      );
+      return false;
+    }
+
+    const storeName = data.storeName?.trim() || "PrintWibe";
+
+    const mailOptions = {
+      from: `"${storeName}" <${env.GMAIL_USER}>`,
+      to: data.email,
+      subject: `Reset your ${storeName} password`,
+      html: buildPasswordResetEmailHtml(data),
     };
 
     await transporter.sendMail(mailOptions);

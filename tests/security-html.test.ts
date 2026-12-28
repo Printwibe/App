@@ -49,4 +49,31 @@ describe("HTML escaping in invoices and emails", () => {
     assert.doesNotMatch(csp, /script-src[^;]*unsafe-inline/);
     assert.doesNotMatch(res.headers.get("content-disposition") ?? "", /[<>]/);
   });
+
+  it("escapes customer-controlled values in every email template", async () => {
+    const email = await import("@/lib/email");
+    const order = {
+      orderId: "1",
+      orderNumber: "PW-1",
+      customerEmail: PAYLOAD,
+      customerName: PAYLOAD,
+      total: 10,
+      items: [{ name: PAYLOAD, quantity: 1, unitPrice: 10, customizationFee: 0 }],
+      shippingAddress: { street: PAYLOAD, city: PAYLOAD, state: PAYLOAD, country: PAYLOAD, postalCode: PAYLOAD },
+      paymentMethod: "cod",
+      customizedItems: true,
+    };
+    const pages = [
+      email.buildOrderConfirmationEmailHtml(order),
+      email.buildAdminOrderEmailHtml(order),
+      email.buildContactEmailHtml({ name: PAYLOAD, email: PAYLOAD, phone: PAYLOAD, subject: PAYLOAD, message: PAYLOAD }),
+      email.buildPasswordResetEmailHtml({ email: "a@example.com", name: PAYLOAD, resetUrl: "https://shop.example/reset-password?token=abc" }),
+      email.buildOrderShippedEmailHtml({ orderNumber: "PW-1", customerEmail: PAYLOAD, customerName: PAYLOAD, courierName: PAYLOAD, trackingNumber: PAYLOAD }),
+    ];
+    for (const html of pages) {
+      assert.ok(!html.includes("<img"));
+      assert.ok(html.includes("&lt;img"));
+    }
+    assert.ok(pages[3].includes('href="https://shop.example/reset-password?token=abc"'));
+  });
 });
