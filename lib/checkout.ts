@@ -451,25 +451,22 @@ export async function calculateServerOrderTotals(
   };
 }
 
-/**
- * Verifies a Razorpay payment signature using HMAC-SHA256 and `crypto.timingSafeEqual`.
- */
+/** Checks an HMAC-SHA256 hex signature in constant time. */
+export function verifyHmacSignature(content: string, signature: string, secret: string): boolean {
+  if (!signature || !secret) return false;
+  const expected = Buffer.from(crypto.createHmac("sha256", secret).update(content).digest("hex"));
+  const actual = Buffer.from(signature);
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+}
+
+/** Verifies the signature that Razorpay checkout gives to the browser. */
 export function verifyRazorpaySignature(
   orderId: string,
   paymentId: string,
   signature: string,
   secret = process.env.RAZORPAY_KEY_SECRET || ""
 ): boolean {
-  if (!orderId || !paymentId || !signature || !secret) return false;
-  const expected = crypto
-    .createHmac("sha256", secret)
-    .update(`${orderId}|${paymentId}`)
-    .digest("hex");
-
-  const expectedBuf = Buffer.from(expected, "utf8");
-  const actualBuf = Buffer.from(signature, "utf8");
-  if (expectedBuf.length !== actualBuf.length) return false;
-  return crypto.timingSafeEqual(expectedBuf, actualBuf);
+  return verifyHmacSignature(`${orderId}|${paymentId}`, signature, secret);
 }
 
 export type StockItem = Pick<OrderItem, "productId" | "name" | "variant" | "quantity">;

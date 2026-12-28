@@ -12,6 +12,7 @@ const requiredEnvVars = [
 const optionalEnvVars = [
   "RAZORPAY_KEY_ID",
   "RAZORPAY_KEY_SECRET",
+  "RAZORPAY_WEBHOOK_SECRET",
   "NEXT_PUBLIC_RAZORPAY_KEY_ID",
   "BLOB_READ_WRITE_TOKEN",
   "NEXT_PUBLIC_APP_URL",

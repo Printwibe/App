@@ -1,5 +1,6 @@
 import { describe, it, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { NextRequest } from "next/server";
 import { ObjectId, type Db } from "mongodb";
 import {
@@ -77,6 +78,23 @@ async function finishPayment(cookie: string, razorpayOrderId: string, razorpayPa
     })
   );
   return { status: res.status, orderId: (await res.json()).orderId as string };
+}
+
+async function webhook(razorpayOrderId: string, paymentId: string, secret = "webhook-secret") {
+  const { POST } = await import("@/app/api/webhooks/razorpay/route");
+  const body = JSON.stringify({
+    event: "payment.captured",
+    payload: { payment: { entity: { id: paymentId, order_id: razorpayOrderId } } },
+  });
+  const signature = crypto.createHmac("sha256", secret).update(body).digest("hex");
+  const res = await POST(
+    new NextRequest("http://localhost:3000/api/webhooks/razorpay", {
+      method: "POST",
+      headers: { "x-razorpay-signature": signature },
+      body,
+    })
+  );
+  return res.status;
 }
 
 async function stock() {
@@ -217,5 +235,57 @@ describe("Checkout security", () => {
 
     const { cookie: late } = await seedCustomer();
     assert.equal((await startPayment(late)).status, 400, "no payment for sold out items");
+  });
+
+  it("webhook saves the paid order when the browser never comes back", async () => {
+    const { userId, cookie } = await seedCustomer();
+    const { razorpayOrderId } = await startPayment(cookie);
+    razorpay.pay("pay_1", razorpayOrderId);
+
+    delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    assert.equal(await webhook(razorpayOrderId, "pay_1"), 503);
+    process.env.RAZORPAY_WEBHOOK_SECRET = "webhook-secret";
+    assert.equal(await webhook(razorpayOrderId, "pay_1", "forged"), 401);
+    assert.equal(await db.collection("orders").countDocuments(), 0);
+
+    assert.equal(await webhook(razorpayOrderId, "pay_1"), 200);
+    const order = await db.collection("orders").findOne({ userId });
+    assert.equal(order?.paymentStatus, "paid");
+    assert.equal(order?.shippingAddress.city, "Pune");
+
+    // Razorpay sends events more than once, and the browser may still come back.
+    assert.equal(await webhook(razorpayOrderId, "pay_1"), 200);
+    const late = await finishPayment(cookie, razorpayOrderId, "pay_1");
+    assert.equal(late.orderId, order?.orderId);
+    assert.equal(await db.collection("orders").countDocuments(), 1);
+
+    // Unknown payments are accepted (no endless retries), but Razorpay errors are retried.
+    assert.equal(await webhook("order_unknown", "pay_x"), 200);
+    const { cookie: second } = await seedCustomer(1);
+    await db.collection("products").updateOne({ _id: productId }, { $set: { "variants.0.stock": 1 } });
+    const next = await startPayment(second);
+    assert.equal(await webhook(next.razorpayOrderId, "pay_unreachable"), 500);
+  });
+
+  it("admin can confirm a flagged order only after restocking", async () => {
+    const [a, b] = [await seedCustomer(), await seedCustomer()];
+    const { razorpayOrderId } = await startPayment(a.cookie);
+    await placeCod(b.cookie);
+    razorpay.pay("pay_1", razorpayOrderId);
+    const { orderId } = await finishPayment(a.cookie, razorpayOrderId, "pay_1");
+
+    const { PUT } = await import("@/app/api/v1/admin/orders/[id]/route");
+    const confirm = async () =>
+      (
+        await PUT(
+          post("/order", `admin-token=${adminToken}`, { status: "confirmed" }, "PUT"),
+          { params: Promise.resolve({ id: orderId }) }
+        )
+      ).status;
+    assert.equal(await confirm(), 409);
+    await db.collection("products").updateOne({ _id: productId }, { $set: { "variants.0.stock": 3 } });
+    assert.equal(await confirm(), 200);
+    assert.equal(await stock(), 2);
+    assert.equal((await db.collection("orders").findOne({ orderId }))?.attention, undefined);
   });
 });

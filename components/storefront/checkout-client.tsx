@@ -396,8 +396,9 @@ export function CheckoutClient() {
               razorpaySignature: response.razorpay_signature,
             });
           } catch (err) {
-            const msg =
+            const reason =
               err instanceof Error ? err.message : "Please contact support.";
+            const msg = `${reason} If money was taken, please do not pay again: check My Orders in a few minutes or contact support.`;
             setCheckoutError(msg);
             toast({
               title: "Payment verification failed",

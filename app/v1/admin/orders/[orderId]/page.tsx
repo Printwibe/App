@@ -152,6 +152,7 @@ interface OrderData {
     method?: "upi" | "qr";
   };
   orderStatus?: string;
+  attention?: string;
   tracking?: {
     courierName?: string;
     trackingNumber?: string;
@@ -370,7 +371,8 @@ export default function OrderPrintSheetPage() {
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        showToast("error", "Failed to update order status.");
+        const data = await res.json().catch(() => null);
+        showToast("error", data?.error || "Failed to update order status.");
         setStatus(order.orderStatus || "pending");
         return;
       }
@@ -379,6 +381,7 @@ export default function OrderPrintSheetPage() {
           ? {
               ...prev,
               orderStatus: status,
+              ...(status !== "pending" ? { attention: undefined } : {}),
               ...(status === "delivered" ? { paymentStatus: "paid" } : {}),
             }
           : prev
@@ -568,6 +571,16 @@ export default function OrderPrintSheetPage() {
           </Button>
         </div>
       </div>
+
+      {order.attention && (
+        <div
+          role="alert"
+          className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          <p className="font-semibold">This order needs your attention</p>
+          <p className="mt-1">{order.attention}</p>
+        </div>
+      )}
 
       {/* Print-only Sheet Header */}
       <div className="hidden print:flex items-center justify-between border-b-2 border-[#0f2744] pb-3">

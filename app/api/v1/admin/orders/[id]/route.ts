@@ -1,6 +1,6 @@
 import { connectDB, getDatabase } from "@/lib/mongodb"
 import { requireAdmin } from "@/lib/admin-auth"
-import { holdsStock, restoreOrderStock } from "@/lib/checkout"
+import { holdsStock, reserveOrderStock, restoreOrderStock } from "@/lib/checkout"
 import { sendOrderShippedEmail } from "@/lib/email"
 import { buildOrderLookupQuery } from "@/lib/orders"
 import { type NextRequest, NextResponse } from "next/server"
@@ -198,6 +198,26 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const shouldRestoreStock = updateData.orderStatus === "cancelled" && holdsStock(currentOrder)
     if (updateData.orderStatus === "cancelled") updateData.stockReserved = false
 
+    // An order without reserved stock (paid while selling out, or cancelled before)
+    // must take its stock before it can go ahead.
+    const nextStatus = updateData.orderStatus as string | undefined
+    const mustReserveStock =
+      currentOrder.stockReserved === false &&
+      nextStatus !== undefined &&
+      !["pending", "cancelled"].includes(nextStatus)
+    if (mustReserveStock) {
+      const unavailable = await reserveOrderStock(db, currentOrder.items)
+      if (unavailable) {
+        return NextResponse.json(
+          { error: `Not enough stock for ${unavailable.name}. Please restock it first.` },
+          { status: 409 }
+        )
+      }
+      updateData.stockReserved = true
+    }
+    // Moving the order on or cancelling it means the admin has handled the problem.
+    if (nextStatus && nextStatus !== "pending") unsetData.attention = ""
+
     const updateOps: Record<string, unknown> = { $set: updateData }
     if (Object.keys(unsetData).length > 0) {
       updateOps.$unset = unsetData
@@ -213,6 +233,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       )
 
     if (!order) {
+      if (mustReserveStock) await restoreOrderStock(db, currentOrder.items)
       return NextResponse.json(
         { error: "This order was just changed. Please refresh and try again." },
         { status: 409 }
