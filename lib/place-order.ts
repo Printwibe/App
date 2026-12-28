@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import Razorpay from "razorpay";
 import { hasForeignArtwork } from "@/lib/artwork-url";
 import { MongoServerError, type Db, type ObjectId, type WithId } from "mongodb";
@@ -169,11 +170,23 @@ export async function startOnlinePayment(
 }
 
 function generateOrderId(): string {
-  const year = new Date().getFullYear();
-  const random = Math.floor(Math.random() * 100000)
-    .toString()
-    .padStart(5, "0");
-  return `PW-${year}-${random}`;
+  const random = crypto.randomInt(100_000_000).toString().padStart(8, "0");
+  return `PW-${new Date().getFullYear()}-${random}`;
+}
+
+/** Saves the order, and picks another number in the rare case that one is taken. */
+async function insertOrder(db: Db, order: Order): Promise<WithId<Order>> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const { insertedId } = await db.collection<Order>("orders").insertOne(order);
+      return { ...order, _id: insertedId };
+    } catch (error) {
+      const numberTaken =
+        error instanceof MongoServerError && error.code === 11000 && error.keyPattern?.orderId;
+      if (!numberTaken || attempt === 5) throw error;
+      order = { ...order, orderId: generateOrderId() };
+    }
+  }
 }
 
 /** Reserves stock, uses the promo code and saves the order. Undoes everything on failure. */
@@ -216,8 +229,7 @@ async function saveOrder(
       createdAt: now,
       updatedAt: now,
     };
-    const { insertedId } = await db.collection<Order>("orders").insertOne(order);
-    return { ...order, _id: insertedId };
+    return await insertOrder(db, order);
   } catch (error) {
     if (!unavailable) await restoreOrderStock(db, draft.items);
     if (promoClaimed && draft.promoCode) await releasePromoCodeUsage(db, draft.promoCode);

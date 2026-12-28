@@ -341,4 +341,18 @@ describe("Checkout security", () => {
     assert.equal(order?.total, 600);
     assert.equal(order?.items[0].isCustomized, true);
   });
+
+  it("picks another order number when one is already taken", async (t) => {
+    const numbers = [7, 7, 7, 8];
+    t.mock.method(crypto, "randomInt", () => numbers.shift());
+    await db.collection("products").updateOne({ _id: productId }, { $set: { "variants.0.stock": 5 } });
+    const ids = [];
+    for (let i = 0; i < 2; i++) {
+      const { cookie } = await seedCustomer();
+      ids.push((await (await placeCod(cookie)).json()).orderId);
+    }
+    assert.match(ids[0], /^PW-\d{4}-00000007$/);
+    assert.match(ids[1], /^PW-\d{4}-00000008$/);
+    assert.equal(await stock(), 3);
+  });
 });
