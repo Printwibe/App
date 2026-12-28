@@ -113,7 +113,8 @@ export async function GET(request: NextRequest) {
           deletedCount++;
         } catch (error) {
           errorCount++;
-          errors.push(`Order ${order._id}: ${String(error)}`);
+          console.error(`Blob cleanup failed for order ${order._id}:`, error);
+          errors.push(`Order ${order._id}`);
         }
       }
     }

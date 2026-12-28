@@ -143,4 +143,31 @@ describe("Input security", () => {
     assert.equal(await call(adminUsers, "PUT", { status: "inactive" }, "not-an-id"), 400);
     assert.equal(await call(adminUsers, "PUT", { status: "inactive" }), 200);
   });
+
+  it("admin image errors do not show internal details", async () => {
+    const { setBlobDeleteHandler } = await import("@/lib/artwork-url");
+    const { DELETE } = await import("@/app/api/v1/admin/upload/delete/route");
+    const adminToken = await createTestAdminToken();
+    const remove = (url: unknown) =>
+      DELETE(
+        new NextRequest("http://localhost:3000/api/v1/admin/upload/delete", {
+          method: "DELETE",
+          headers: { cookie: `admin-token=${adminToken}` },
+          body: JSON.stringify({ url }),
+        })
+      );
+    const store = "https://test.public.blob.vercel-storage.com";
+    assert.equal((await remove(`${store}/designs/someone/a.png`)).status, 400);
+    assert.equal((await remove({ includes: 1 })).status, 400);
+    setBlobDeleteHandler(async () => {
+      throw new Error("secret internal detail");
+    });
+    try {
+      const res = await remove(`${store}/products/tee.png`);
+      assert.equal(res.status, 500);
+      assert.doesNotMatch(await res.text(), /secret/);
+    } finally {
+      setBlobDeleteHandler(null);
+    }
+  });
 });

@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/admin-auth"
-import { del } from "@vercel/blob"
+import { deleteBlob, isOwnUpload } from "@/lib/artwork-url"
 
 export async function DELETE(request: NextRequest) {
   try {
@@ -18,29 +18,24 @@ export async function DELETE(request: NextRequest) {
 
     const { url } = await request.json()
 
-    if (!url) {
-      return NextResponse.json({ error: "No URL provided" }, { status: 400 })
-    }
-
-    // Only delete if it's a Vercel Blob URL
-    if (!url.includes('blob.vercel-storage.com') && !url.includes('public.blob.vercel-storage.com')) {
+    // Only shop images, never customer artwork.
+    if (!isOwnUpload(url, "products")) {
       return NextResponse.json(
-        { error: "Can only delete Vercel Blob URLs" },
+        { error: "Only product images can be deleted here" },
         { status: 400 },
       )
     }
 
     // Delete from Vercel Blob
-    await del(url, { token: process.env.BLOB_READ_WRITE_TOKEN })
+    await deleteBlob(url)
 
     return NextResponse.json({
       message: "Image deleted successfully",
     })
   } catch (error) {
     console.error("Admin image delete error:", error)
-    const errorMessage = error instanceof Error ? error.message : "Internal server error"
     return NextResponse.json(
-      { error: `Delete failed: ${errorMessage}` },
+      { error: "Delete failed. Please try again." },
       { status: 500 },
     )
   }

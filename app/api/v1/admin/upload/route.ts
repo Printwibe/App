@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
     if (!process.env.BLOB_READ_WRITE_TOKEN && !useLocalFallback) {
       console.error("BLOB_READ_WRITE_TOKEN is not configured")
       return NextResponse.json(
-        { error: "Storage not configured. Please add BLOB_READ_WRITE_TOKEN to your .env file." },
+        { error: "Storage is not configured." },
         { status: 500 },
       )
     }
@@ -72,11 +72,8 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error("Admin upload error:", error)
-    
-    // Provide more specific error message
-    const errorMessage = error instanceof Error ? error.message : "Internal server error"
     return NextResponse.json(
-      { error: `Upload failed: ${errorMessage}` },
+      { error: "Upload failed. Please try again." },
       { status: 500 },
     )
   }
