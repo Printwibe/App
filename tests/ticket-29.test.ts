@@ -55,8 +55,6 @@ describe("Ticket #29: Auth hygiene, ?next= redirects & forgot/reset password", (
 
   beforeEach(async () => {
     await clearTestDb();
-    const { resetRateLimits } = await import("@/lib/rate-limit");
-    resetRateLimits();
   });
 
   after(async () => {

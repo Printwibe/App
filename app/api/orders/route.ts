@@ -3,6 +3,7 @@ import { getDatabase } from "@/lib/mongodb";
 import { getCurrentUser } from "@/lib/auth";
 import type { Order, Cart, CustomDesign } from "@/lib/types";
 import { put } from "@vercel/blob";
+import { limitRequest } from "@/lib/rate-limit";
 import { Notifications } from "@/lib/models/notifications";
 import { getPaymentSettings } from "@/lib/models/payment-settings";
 import {
@@ -35,6 +36,9 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const limited = await limitRequest("order", String(user._id));
+    if (limited) return limited;
 
     const body = await request.json();
     const {

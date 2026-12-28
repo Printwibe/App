@@ -47,11 +47,6 @@ describe("Bulk Quotes, Admin Inquiries & Legacy Orders (ticket #23)", () => {
   beforeEach(async () => {
     await clearTestDb();
     blobMock.reset();
-    const { resetBulkUploadRateLimit, resetBulkQuoteRateLimit } = await import(
-      "@/lib/rate-limit"
-    );
-    resetBulkUploadRateLimit();
-    resetBulkQuoteRateLimit();
   });
 
   after(async () => {

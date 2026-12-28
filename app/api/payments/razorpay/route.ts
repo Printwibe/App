@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import Razorpay from "razorpay";
 import { getDatabase } from "@/lib/mongodb";
+import { limitRequest } from "@/lib/rate-limit";
 import { getPaymentSettings } from "@/lib/models/payment-settings";
 import {
   calculateServerOrderTotals,
@@ -18,6 +19,9 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const limited = await limitRequest("payment", String(user._id));
+    if (limited) return limited;
 
     const paymentSettings = await getPaymentSettings();
     if (paymentSettings?.razorpay?.enabled === false) {

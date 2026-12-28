@@ -7,6 +7,7 @@ import {
   validateUploadFile,
 } from "@/lib/customization";
 import { saveLocalUpload, shouldUseLocalUploadFallback } from "@/lib/local-upload";
+import { limitRequest } from "@/lib/rate-limit";
 import type { CustomDesign } from "@/lib/types";
 import { put } from "@vercel/blob";
 import { ObjectId } from "mongodb";
@@ -25,6 +26,9 @@ export async function POST(request: NextRequest) {
     if (!userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const limited = await limitRequest("upload", userId.toHexString());
+    if (limited) return limited;
 
     const formData = await request.formData();
     const file = formData.get("file");

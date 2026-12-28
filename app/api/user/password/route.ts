@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { hashPassword, verifyPassword } from "@/lib/auth"
 import { getRequestUser } from "@/lib/checkout"
+import { limitRequest } from "@/lib/rate-limit"
 import { getDatabase } from "@/lib/mongodb"
 
 export async function PUT(request: NextRequest) {
@@ -10,6 +11,9 @@ export async function PUT(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
+
+    const limited = await limitRequest("changePassword", String(user._id))
+    if (limited) return limited
 
     const body = await request.json()
     const { currentPassword, newPassword } = body

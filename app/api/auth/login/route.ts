@@ -4,39 +4,31 @@ import { verifyPassword, generateToken } from "@/lib/auth"
 import type { User } from "@/lib/types"
 import { validateRequestBody } from "@/lib/validate"
 import { loginSchema } from "@/lib/validations"
-import { checkRateLimit, getIdentifier, rateLimits, getRateLimitHeaders } from "@/lib/rate-limit"
-import { logError, logWarning } from "@/lib/logger"
+import { clearLoginLimit, limitLogin } from "@/lib/rate-limit"
+import { logError } from "@/lib/logger"
 
 export async function POST(request: NextRequest) {
   try {
-    // Rate limiting
-    const identifier = getIdentifier(request)
-    const rateLimit = checkRateLimit(identifier, rateLimits.auth)
-    
-    if (!rateLimit.allowed) {
-      logWarning("Rate limit exceeded for login", { identifier })
-      return NextResponse.json(
-        { error: "Too many login attempts. Please try again later." },
-        {
-          status: 429,
-          headers: getRateLimitHeaders(rateLimit.remaining, rateLimit.resetTime),
-        }
-      )
-    }
-
     // Validate request body
     const validation = await validateRequestBody(loginSchema, request)
     if (!validation.success) {
       return validation.error
     }
 
-    const { email, password } = validation.data
+    const { password } = validation.data
+    const email = validation.data.email.toLowerCase()
+
+    const limited = await limitLogin(request, "customer", email)
+    if (limited) return limited
 
     const db = await getDatabase()
     const usersCollection = db.collection<User>("users")
 
     // Find user by email
-    const user = await usersCollection.findOne({ email })
+    // Older accounts may be stored with the capital letters the customer typed.
+    const user =
+      (await usersCollection.findOne({ email })) ??
+      (await usersCollection.findOne({ email: validation.data.email }))
     if (!user) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
     }
@@ -59,6 +51,8 @@ export async function POST(request: NextRequest) {
         { status: 403 }
       )
     }
+
+    await clearLoginLimit(request, "customer", email)
 
     // Generate JWT token
     const token = generateToken(user._id!.toString(), user.role)

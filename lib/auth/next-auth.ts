@@ -1,9 +1,6 @@
 import { NextAuthOptions } from "next-auth"
 import GoogleProvider from "next-auth/providers/google"
-import CredentialsProvider from "next-auth/providers/credentials"
 import { getDatabase } from "@/lib/mongodb"
-import { ObjectId } from "mongodb"
-import { verifyPassword } from "@/lib/auth"
 import type { User } from "@/lib/types"
 
 export function isGoogleOAuthConfigured(): boolean {
@@ -14,6 +11,7 @@ export function isGoogleOAuthConfigured(): boolean {
   )
 }
 
+// Password sign-in is handled only by /api/auth/login, which limits attempts.
 function buildProviders(): NextAuthOptions["providers"] {
   const providers: NextAuthOptions["providers"] = []
 
@@ -32,51 +30,6 @@ function buildProviders(): NextAuthOptions["providers"] {
       })
     )
   }
-
-  providers.push(
-    CredentialsProvider({
-      name: "Credentials",
-      credentials: {
-        email: { label: "Email", type: "email" },
-        password: { label: "Password", type: "password" }
-      },
-      async authorize(credentials): Promise<any> {
-        if (!credentials?.email || !credentials?.password) {
-          throw new Error("Please provide email and password")
-        }
-
-        const db = await getDatabase()
-        const user = await db.collection<User>("users").findOne({
-          email: credentials.email.toLowerCase()
-        })
-
-        if (!user) {
-          throw new Error("Invalid email or password")
-        }
-
-        // Check if user registered with Google
-        if (user.provider === "google" && !user.password) {
-          throw new Error("This account was created with Google. Please sign in with Google.")
-        }
-
-        // Verify password
-        if (!user.password || !(await verifyPassword(credentials.password, user.password))) {
-          throw new Error("Invalid email or password")
-        }
-
-        if (user.status === "inactive") {
-          throw new Error("Your account has been deactivated. Please contact support.")
-        }
-
-        return {
-          id: user._id.toString(),
-          email: user.email,
-          name: user.name,
-          image: user.image || null,
-        }
-      }
-    })
-  )
 
   return providers
 }

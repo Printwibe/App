@@ -10,13 +10,12 @@ import {
   checkRateLimit,
   getIdentifier,
   getRateLimitHeaders,
-  rateLimits,
 } from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
   try {
     const ip = getIdentifier(request);
-    const rateLimit = checkRateLimit(`bulk-upload:${ip}`, rateLimits.bulkUpload);
+    const rateLimit = await checkRateLimit("bulkUpload", ip);
     const rlHeaders = getRateLimitHeaders(rateLimit.remaining, rateLimit.resetTime);
 
     if (!rateLimit.allowed) {

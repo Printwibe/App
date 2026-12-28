@@ -7,14 +7,13 @@ import {
   checkRateLimit,
   getIdentifier,
   getRateLimitHeaders,
-  rateLimits,
 } from "@/lib/rate-limit";
 import type { BulkInquiry } from "@/lib/types";
 
 export async function POST(request: NextRequest) {
   try {
     const ip = getIdentifier(request);
-    const rateLimit = checkRateLimit(`bulk-quote:${ip}`, rateLimits.bulkQuote);
+    const rateLimit = await checkRateLimit("bulkQuote", ip);
     const rlHeaders = getRateLimitHeaders(rateLimit.remaining, rateLimit.resetTime);
 
     if (!rateLimit.allowed) {

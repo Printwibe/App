@@ -4,8 +4,8 @@ import { getDatabase } from "@/lib/mongodb"
 import { hashPassword } from "@/lib/auth"
 import { hashResetToken } from "@/lib/password-reset"
 import { resetPasswordSchema } from "@/lib/validations"
-import { checkRateLimit, getIdentifier, rateLimits, getRateLimitHeaders } from "@/lib/rate-limit"
-import { logError, logWarning } from "@/lib/logger"
+import { getIdentifier, limitRequest } from "@/lib/rate-limit"
+import { logError } from "@/lib/logger"
 
 interface PasswordResetDoc {
   _id: ObjectId
@@ -59,19 +59,12 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const identifier = `reset-password:${getIdentifier(request)}`
-    const rateLimit = checkRateLimit(identifier, rateLimits.auth)
-
-    if (!rateLimit.allowed) {
-      logWarning("Rate limit exceeded for reset-password", { identifier })
-      return NextResponse.json(
-        { error: "Too many password reset attempts. Please try again later." },
-        {
-          status: 429,
-          headers: getRateLimitHeaders(rateLimit.remaining, rateLimit.resetTime),
-        }
-      )
-    }
+    const limited = await limitRequest(
+      "resetPassword",
+      getIdentifier(request),
+      "Too many password reset attempts. Please try again later."
+    )
+    if (limited) return limited
 
     let body: unknown
     try {
