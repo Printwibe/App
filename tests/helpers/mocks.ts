@@ -22,7 +22,7 @@ export interface BlobMock {
  * Lightweight in-memory mock for `@vercel/blob` (`put` and `del`).
  * Reusable across API integration tests without making network calls.
  */
-export function createBlobMock(baseUrl = "https://mock.blob.vercel-storage.com"): BlobMock {
+export function createBlobMock(baseUrl = "https://test.public.blob.vercel-storage.com"): BlobMock {
   const uploads: MockBlobRecord[] = [];
   const deletes: string[] = [];
 

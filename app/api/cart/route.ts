@@ -7,6 +7,7 @@ import {
   getEffectiveUnitPrice,
   resolveItemCustomization,
 } from "@/lib/customization";
+import { hasForeignArtwork } from "@/lib/artwork-url";
 import { customizationDataSchema } from "@/lib/validations";
 import { resolveCategoryForProduct, resolveCustomizationMode } from "@/lib/products";
 import type { Cart, CartItem, Product } from "@/lib/types";
@@ -92,6 +93,10 @@ export async function POST(request: NextRequest) {
     const parsed = customizationDataSchema.optional().safeParse(body.customizationData ?? undefined);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid customization details" }, { status: 400 });
+    }
+
+    if (hasForeignArtwork(parsed.data, userId)) {
+      return NextResponse.json({ error: "Please upload your design again. This file does not belong to your account." }, { status: 400 });
     }
 
     if (!productId || !ObjectId.isValid(String(productId))) {

@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { hasForeignArtwork } from "@/lib/artwork-url";
 import { getDatabase } from "@/lib/mongodb";
 import { getRequestUser } from "@/lib/auth";
 import {
@@ -37,6 +38,10 @@ export async function PUT(request: NextRequest) {
     const parsed = customizationDataSchema.safeParse(customizationData);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid customization details" }, { status: 400 });
+    }
+
+    if (hasForeignArtwork(parsed.data, user._id)) {
+      return NextResponse.json({ error: "Please upload your design again. This file does not belong to your account." }, { status: 400 });
     }
 
     const db = await getDatabase();

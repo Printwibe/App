@@ -290,15 +290,16 @@ describe("Checkout security", () => {
   });
 
   it("always charges the print fee when artwork is attached", async () => {
+    const { userId, cookie } = await seedCustomer();
+    const files = "https://test.public.blob.vercel-storage.com/designs";
     const artwork = {
       buyPlain: true, // attack: "plain" item with a design attached
       notes: "Print this please",
       uploads: [
-        { url: "https://x.example/a.png", filename: "a.png", contentType: "image/png", size: 1 },
+        { url: `${files}/${userId}/a.png`, filename: "a.png", contentType: "image/png", size: 1 },
       ],
       surprise: { $where: "1" },
     };
-    const { userId, cookie } = await seedCustomer();
     const { POST } = await import("@/app/api/cart/route");
     const update = await import("@/app/api/cart/update-customization/route");
     const loadCart = () => db.collection("carts").findOne({ userId });
@@ -327,6 +328,8 @@ describe("Checkout security", () => {
     assert.equal((await put(0, { buyPlain: true, notes: "hi" })).status, 200);
     assert.equal((await loadCart())!.items[0].customizationFee, 0);
     assert.equal((await put(9, artwork)).status, 404);
+    const stolen = { ...artwork, uploads: [{ ...artwork.uploads[0], url: `${files}/other/a.png` }] };
+    assert.equal((await put(0, stolen)).status, 400, "another customer's file");
 
     // Old carts that already hold such an item are corrected at checkout.
     await db.collection("carts").updateOne(

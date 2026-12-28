@@ -146,7 +146,7 @@ describe("PDP & Hybrid Customization APIs (ticket #21)", () => {
         contentType: string;
         size: number;
       };
-      assert.ok(data.url.startsWith("https://mock.blob.vercel-storage.com/"));
+      assert.ok(data.url.startsWith("https://test.public.blob.vercel-storage.com/"));
       assert.equal(data.filename, sample.name);
       assert.equal(data.contentType, sample.type);
       assert.ok(data.size > 0);
@@ -303,7 +303,7 @@ describe("PDP & Hybrid Customization APIs (ticket #21)", () => {
             notes: "Center chest print",
             uploads: [
               {
-                url: "https://mock.blob.vercel-storage.com/designs/test/logo.pdf",
+                url: `https://test.public.blob.vercel-storage.com/designs/${userId}/logo.pdf`,
                 filename: "logo.pdf",
                 contentType: "application/pdf",
                 size: 2048,
@@ -326,7 +326,7 @@ describe("PDP & Hybrid Customization APIs (ticket #21)", () => {
     assert.equal(cart.items[1].customizationFee, 120);
     assert.equal(
       cart.items[1].customizationData.uploads[0].url,
-      "https://mock.blob.vercel-storage.com/designs/test/logo.pdf"
+      `https://test.public.blob.vercel-storage.com/designs/${userId}/logo.pdf`
     );
   });
 

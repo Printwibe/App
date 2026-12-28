@@ -160,4 +160,47 @@ describe("Security, cron job & legacy cleanup (#28)", () => {
     assert.equal(body.summary.ordersSuccessful, 2);
     assert.equal(body.summary.errors, 0);
   });
+
+  it("cleanup deletes only files from the customer's own folder", async () => {
+    const { getDatabase } = await import("@/lib/mongodb");
+    const { setBlobDeleteHandler } = await import("@/lib/artwork-url");
+    const db = await getDatabase();
+    const userId = new ObjectId();
+    const store = "https://test.public.blob.vercel-storage.com";
+    const own = `${store}/designs/${userId}/logo.png`;
+    const screenshot = `${store}/payments/${userId}/orders/PW-1/pay.png`;
+    const foreign = [
+      `${store}/products/tee.png`,
+      `${store}/designs/${new ObjectId()}/logo.png`,
+      `${store}/designs/${userId}/../../products/tee.png`,
+      `${store}/designs/${userId}/%2e%2e/%2e%2e/products/tee.png`,
+      `https://evil.example/designs/${userId}/a.png?x=blob.vercel-storage.com`,
+      `https://other.public.blob.vercel-storage.com/designs/${userId}/a.png`,
+    ];
+    await db.collection("orders").insertOne({
+      orderId: "PW-OLD",
+      userId,
+      orderStatus: "cancelled",
+      items: [
+        {
+          customizationData: {
+            designLibrary: [own, ...foreign].map((url) => ({ url })),
+            uploads: [{ url: own }],
+          },
+        },
+      ],
+      manualPaymentDetails: { screenshotUrl: screenshot },
+      createdAt: new Date(Date.now() - 200 * 24 * 60 * 60 * 1000),
+    });
+
+    const deleted: string[] = [];
+    setBlobDeleteHandler(async (url) => void deleted.push(url));
+    try {
+      const { GET } = await import("@/app/api/cron/cleanup-designs/route");
+      assert.equal((await GET(createCronRequest("Bearer test-cron-secret-value"))).status, 200);
+    } finally {
+      setBlobDeleteHandler(null);
+    }
+    assert.deepEqual(deleted.sort(), [own, screenshot].sort());
+  });
 });

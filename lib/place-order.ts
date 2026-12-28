@@ -1,4 +1,5 @@
 import Razorpay from "razorpay";
+import { hasForeignArtwork } from "@/lib/artwork-url";
 import { MongoServerError, type Db, type ObjectId, type WithId } from "mongodb";
 import {
   calculateServerOrderTotals,
@@ -88,6 +89,11 @@ export async function createOrderDraft(
   if (cart.items.some((item) => containsDataUrl(item.customizationData))) {
     throw new CheckoutError(
       "A design in your cart was saved in an old format. Please remove that item and add it again."
+    );
+  }
+  if (cart.items.some((item) => hasForeignArtwork(item.customizationData, userId))) {
+    throw new CheckoutError(
+      "A design in your cart is no longer available. Please remove that item and add it again."
     );
   }
 

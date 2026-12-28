@@ -34,7 +34,7 @@ describe("Foundation: test harness, mocks, settings fallback & admin logout", ()
     const uploaded = await blob.put("test/design.png", Buffer.from("png"), {
       contentType: "image/png",
     });
-    assert.match(uploaded.url, /^https:\/\/mock\.blob\.vercel-storage\.com\/test\/design\.png$/);
+    assert.match(uploaded.url, /^https:\/\/test\.public\.blob\.vercel-storage\.com\/test\/design\.png$/);
     assert.equal(blob.uploads.length, 1);
     await blob.del(uploaded.url);
     assert.deepEqual(blob.deletes, [uploaded.url]);

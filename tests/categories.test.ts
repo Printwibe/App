@@ -150,7 +150,7 @@ describe("Dynamic Categories, Attribute Templates & Admin Categories API", () =>
             {
               id: "back",
               label: "Back",
-              mockupUrl: "https://mock.blob.vercel-storage.com/phone-back.png",
+              mockupUrl: "https://test.public.blob.vercel-storage.com/phone-back.png",
               printArea: { x: 20, y: 15, width: 60, height: 70 },
             },
           ],
