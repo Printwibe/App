@@ -1,5 +1,7 @@
 import { describe, it, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { NextRequest } from "next/server";
 import { ObjectId, type Db } from "mongodb";
 import { startTestDb, clearTestDb, stopTestDb, createTestAdminToken } from "./helpers";
@@ -110,6 +112,32 @@ describe("Customer sessions", () => {
       );
       assert.equal(res.status, 200);
       assert.equal(await isSignedIn(cookie), false);
+    }
+  });
+
+  it("deactivated customers cannot use the cart, upload or order routes", async () => {
+    const userId = await seedUser();
+    const cookie = await login("old-password");
+    const cart = await import("@/app/api/cart/route");
+    const status = async () => [
+      (await cart.GET(request("/api/cart", "GET", undefined, cookie))).status,
+      (
+        await (await import("@/app/api/user/orders/route")).GET(
+          request("/api/user/orders", "GET", undefined, cookie)
+        )
+      ).status,
+    ];
+    assert.deepEqual(await status(), [200, 200]);
+    await db.collection("users").updateOne({ _id: userId }, { $set: { status: "inactive" } });
+    assert.deepEqual(await status(), [401, 401]);
+    const upload = await import("@/app/api/upload/route");
+    assert.equal((await upload.POST(request("/api/upload", "POST", {}, cookie))).status, 401);
+  });
+
+  it("no customer API route trusts the token without loading the account", () => {
+    for (const file of fs.readdirSync("app/api", { recursive: true }) as string[]) {
+      if (!file.endsWith(".ts")) continue;
+      assert.doesNotMatch(fs.readFileSync(path.join("app/api", file), "utf8"), /verifyToken/, file);
     }
   });
 

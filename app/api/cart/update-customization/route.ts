@@ -1,24 +1,16 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
 import { getDatabase } from "@/lib/mongodb";
-import { verifyToken } from "@/lib/auth";
+import { getRequestUser } from "@/lib/auth";
 import { containsDataUrl } from "@/lib/customization";
 import type { Cart } from "@/lib/types";
 
-function getAuthenticatedUserId(request: NextRequest): ObjectId | null {
-  const token = request.cookies.get("auth-token")?.value;
-  if (!token) return null;
-  const decoded = verifyToken(token);
-  if (!decoded?.userId || !ObjectId.isValid(decoded.userId)) return null;
-  return new ObjectId(decoded.userId);
-}
-
 export async function PUT(request: NextRequest) {
   try {
-    const userId = getAuthenticatedUserId(request);
-    if (!userId) {
+    const user = await getRequestUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userId = user._id;
 
     const body = await request.json();
     const { itemIndex, customizationData } = body;

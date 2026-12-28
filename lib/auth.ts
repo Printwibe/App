@@ -3,8 +3,8 @@ import type { User } from "./types"
 import bcrypt from "bcryptjs"
 import jwt from "jsonwebtoken"
 import { cookies } from "next/headers"
-import type { NextResponse } from "next/server"
-import { ObjectId } from "mongodb"
+import type { NextRequest, NextResponse } from "next/server"
+import { ObjectId, type WithId } from "mongodb"
 import { env } from "./env"
 
 const JWT_SECRET = env.JWT_SECRET
@@ -55,7 +55,7 @@ export function verifyToken(token: string): UserToken | null {
  * is gone or deactivated, or when the session was revoked. Raising the
  * account's `tokenVersion` revokes every session issued before.
  */
-export async function getUserFromToken(token: string): Promise<User | null> {
+export async function getUserFromToken(token: string): Promise<WithId<User> | null> {
   const decoded = verifyToken(token)
   if (!decoded || !ObjectId.isValid(decoded.userId)) return null
 
@@ -69,6 +69,12 @@ export async function getUserFromToken(token: string): Promise<User | null> {
 export async function getCurrentUser(): Promise<User | null> {
   const cookieStore = await cookies()
   const token = cookieStore.get("auth-token")?.value
+  return token ? getUserFromToken(token) : null
+}
+
+/** The signed-in customer in an API route, or null. Every customer route must use this. */
+export async function getRequestUser(request: NextRequest): Promise<WithId<User> | null> {
+  const token = request.cookies.get("auth-token")?.value
   return token ? getUserFromToken(token) : null
 }
 

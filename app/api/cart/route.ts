@@ -1,25 +1,18 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
-import { verifyToken } from "@/lib/auth";
+import { getRequestUser } from "@/lib/auth";
 import { containsDataUrl, getEffectiveCustomizationFee, getEffectiveUnitPrice } from "@/lib/customization";
 import { resolveCategoryForProduct, resolveCustomizationMode } from "@/lib/products";
 import type { Cart, CartItem, Product } from "@/lib/types";
 import { ObjectId } from "mongodb";
 
-function getAuthenticatedUserId(request: NextRequest): ObjectId | null {
-  const token = request.cookies.get("auth-token")?.value;
-  if (!token) return null;
-  const decoded = verifyToken(token);
-  if (!decoded?.userId || !ObjectId.isValid(decoded.userId)) return null;
-  return new ObjectId(decoded.userId);
-}
-
 export async function GET(request: NextRequest) {
   try {
-    const userId = getAuthenticatedUserId(request);
-    if (!userId) {
+    const user = await getRequestUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userId = user._id;
 
     const db = await getDatabase();
     const cart = await db.collection<Cart>("carts").findOne({ userId });
@@ -65,10 +58,11 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const userId = getAuthenticatedUserId(request);
-    if (!userId) {
+    const user = await getRequestUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userId = user._id;
 
     const body = await request.json();
     const {
@@ -209,10 +203,11 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
-    const userId = getAuthenticatedUserId(request);
-    if (!userId) {
+    const user = await getRequestUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userId = user._id;
 
     const body = await request.json();
     const { itemIndex, quantity } = body;
@@ -257,10 +252,11 @@ export async function PUT(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const userId = getAuthenticatedUserId(request);
-    if (!userId) {
+    const user = await getRequestUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userId = user._id;
 
     const { searchParams } = new URL(request.url);
     const itemIndex = searchParams.get("itemIndex");

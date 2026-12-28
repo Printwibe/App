@@ -84,9 +84,11 @@ contacts: { _id, name, email, phone, subject, message, status, createdAt }
 - Cookie name: `auth-token`
 - JWT secret: `JWT_SECRET` from env
 - Helper functions in `lib/auth.ts`:
-  - `getCurrentUser()` - Get authenticated user
+  - `getRequestUser(request)` - Get authenticated user in API routes
+  - `getCurrentUser()` - Get authenticated user in server pages
   - `generateToken(userId, role)` - Create JWT
-  - `verifyToken(token)` - Verify JWT
+  - `verifyToken(token)` - Checks only the signature; never use it alone in a route
+  - Raise `tokenVersion` on the user to sign them out everywhere
   - `hashPassword(password)` - Hash with bcrypt
   - `verifyPassword(password, hash)` - Compare passwords
 
@@ -95,22 +97,21 @@ contacts: { _id, name, email, phone, subject, message, status, createdAt }
 - JWT secret: `ADMIN_JWT_SECRET` from env
 - Separate `admins` collection (NOT users with role="admin")
 - Helper functions:
-  - `getCurrentAdmin()` - Get authenticated admin
+  - `requireAdmin(request)` in `lib/admin-auth.ts` - Get authenticated, active admin
   - `generateAdminToken(adminId)` - Create admin JWT
-  - `verifyAdminToken(token)` - Verify admin JWT
-  - `isAdminAuthenticated()` - Check if admin logged in
+  - `verifyAdminToken(token)` - Checks only the signature; never use it alone in a route
 
 **Route Protection (middleware.ts):**
 - User routes: `/profile/*`, `/checkout/*` require `auth-token`
 - Admin routes: `/v1/admin/*` require `admin-token` (except `/v1/admin/login`)
-- Auth pages redirect if already logged in
+- The login and register pages themselves redirect users who are already logged in
 - **IMPORTANT:** Middleware only checks cookie presence, NOT roles
 
 **API Route Protection Pattern:**
 ```typescript
 // User endpoint
-export async function GET() {
-  const user = await getCurrentUser()
+export async function GET(request: NextRequest) {
+  const user = await getRequestUser(request)
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
@@ -119,7 +120,7 @@ export async function GET() {
 
 // Admin endpoint
 export async function POST(request: NextRequest) {
-  const admin = await getCurrentAdmin()
+  const admin = await requireAdmin(request)
   if (!admin) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
@@ -307,7 +308,7 @@ const user = await getCurrentUser()
 if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
 // Admin endpoint
-const admin = await getCurrentAdmin()
+const admin = await requireAdmin(request)
 if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 ```
 
@@ -333,7 +334,7 @@ const newDoc = {
 1. **Environment Variables:** Use `MONGODB_URI` not `MONGODB_URL` (check `.env` vs code)
 2. **TypeScript Errors:** `next.config.mjs` has `ignoreBuildErrors: true` - still write correct types
 3. **Admin vs User:** Don't confuse user auth with admin auth - separate systems
-4. **Middleware Limitations:** Middleware only redirects, doesn't check roles - always use `getCurrentUser()`/`getCurrentAdmin()` in API routes
+4. **Middleware Limitations:** Middleware only redirects, doesn't check roles - always use `getRequestUser(request)`/`requireAdmin(request)` in API routes
 5. **Client vs Server:** Don't use `getCurrentUser()` in client components - fetch from API instead
 6. **ObjectId Conversion:** Always convert string IDs to ObjectId: `new ObjectId(id)`
 
@@ -449,7 +450,7 @@ App/
 
 1. **Check existing patterns** - Find similar functionality and replicate
 2. **Use TypeScript types** - All types are in `lib/models/types.ts`
-3. **Follow auth patterns** - Always use `getCurrentUser()`/`getCurrentAdmin()`
+3. **Follow auth patterns** - Always use `getRequestUser(request)`/`requireAdmin(request)`
 4. **Consistent responses** - Use `NextResponse.json()` with proper status codes
 5. **Add error handling** - Wrap in try/catch with console.error
 6. **Test locally** - Run `npm run dev` and verify in browser

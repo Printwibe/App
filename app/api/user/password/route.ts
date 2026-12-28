@@ -1,6 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { hashPassword, setUserSessionCookie, verifyPassword } from "@/lib/auth"
-import { getRequestUser } from "@/lib/checkout"
+import { getRequestUser, hashPassword, setUserSessionCookie, verifyPassword } from "@/lib/auth"
 import { limitRequest } from "@/lib/rate-limit"
 import { getDatabase } from "@/lib/mongodb"
 import type { User } from "@/lib/types"
@@ -8,7 +7,7 @@ import type { User } from "@/lib/types"
 export async function PUT(request: NextRequest) {
   try {
     const db = await getDatabase()
-    const user = await getRequestUser(request, db)
+    const user = await getRequestUser(request)
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }

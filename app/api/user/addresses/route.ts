@@ -1,12 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getDatabase } from "@/lib/mongodb"
-import { getRequestUser } from "@/lib/checkout"
+import { getRequestUser } from "@/lib/auth"
 import { ObjectId } from "mongodb"
 
 export async function GET(request: NextRequest) {
   try {
     const db = await getDatabase()
-    const user = await getRequestUser(request, db)
+    const user = await getRequestUser(request)
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const db = await getDatabase()
-    const user = await getRequestUser(request, db)
+    const user = await getRequestUser(request)
     if (!user || !user._id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }

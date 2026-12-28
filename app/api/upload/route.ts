@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
-import { verifyToken } from "@/lib/auth";
+import { getRequestUser } from "@/lib/auth";
 import {
   getUploadBlobHandler,
   type BlobPutFn,
@@ -12,20 +12,13 @@ import type { CustomDesign } from "@/lib/types";
 import { put } from "@vercel/blob";
 import { ObjectId } from "mongodb";
 
-function getAuthenticatedUserId(request: NextRequest): ObjectId | null {
-  const token = request.cookies.get("auth-token")?.value;
-  if (!token) return null;
-  const decoded = verifyToken(token);
-  if (!decoded?.userId || !ObjectId.isValid(decoded.userId)) return null;
-  return new ObjectId(decoded.userId);
-}
-
 export async function POST(request: NextRequest) {
   try {
-    const userId = getAuthenticatedUserId(request);
-    if (!userId) {
+    const user = await getRequestUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userId = user._id;
 
     const limited = await limitRequest("upload", userId.toHexString());
     if (limited) return limited;

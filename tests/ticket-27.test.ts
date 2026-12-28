@@ -174,7 +174,7 @@ describe("Ticket #27: Toasts, profile/address safety, deactivation & password pa
   it("blocks users marked status: inactive on login, session resolution, profile, addresses, and checkout", async () => {
     const { db, doc, token, password } = await createSeededUser({ status: "inactive" });
     const { POST: loginPOST } = await import("@/app/api/auth/login/route");
-    const { getRequestUser } = await import("@/lib/checkout");
+    const { getRequestUser } = await import("@/lib/auth");
     const { GET: profileGET } = await import("@/app/api/user/profile/route");
     const { GET: addressesGET } = await import("@/app/api/user/addresses/route");
     const { POST: orderPOST } = await import("@/app/api/orders/route");
@@ -191,8 +191,7 @@ describe("Ticket #27: Toasts, profile/address safety, deactivation & password pa
 
     // 2. Session resolution returns null
     const resolved = await getRequestUser(
-      jsonRequest("http://localhost:3000/api/auth/me", "GET", undefined, token),
-      db
+      jsonRequest("http://localhost:3000/api/auth/me", "GET", undefined, token)
     );
     assert.equal(resolved, null);
 

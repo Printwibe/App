@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import type { NextRequest } from "next/server";
 import { ObjectId, type Db } from "mongodb";
-import { getCurrentUser, getUserFromToken } from "@/lib/auth";
 import {
   getEffectiveCustomizationFee,
   getEffectiveUnitPrice,
@@ -29,20 +28,6 @@ export function isAllowedPaymentMethod(
     typeof method === "string" &&
     (ALLOWED_PAYMENT_METHODS as readonly string[]).includes(method)
   );
-}
-
-/**
- * Resolves the authenticated customer from `request.cookies` (works in both
- * Next.js route handlers and direct `NextRequest` tests), falling back to
- * `getCurrentUser()` when no cookie is present on the request object.
- */
-export async function getRequestUser(
-  request: NextRequest,
-  db: Db
-): Promise<User | null> {
-  const token = request.cookies.get("auth-token")?.value;
-  if (token) return getUserFromToken(token);
-  return getCurrentUser();
 }
 
 export interface PricedOrderItem {

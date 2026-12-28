@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
-import { getCurrentUser } from "@/lib/auth";
+import { getRequestUser } from "@/lib/auth";
 import type { Order, Cart, CustomDesign } from "@/lib/types";
 import { put } from "@vercel/blob";
 import { limitRequest } from "@/lib/rate-limit";
@@ -11,7 +11,6 @@ import {
   CheckoutError,
   claimPromoCodeUsage,
   deductOrderStock,
-  getRequestUser,
   isAllowedPaymentMethod,
   releasePromoCodeUsage,
   verifyRazorpaySignature,
@@ -32,7 +31,7 @@ function generateOrderId(): string {
 export async function POST(request: NextRequest) {
   try {
     const db = await getDatabase();
-    const user = await getRequestUser(request, db);
+    const user = await getRequestUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -474,7 +473,7 @@ export async function GET(request: NextRequest) {
   try {
     const db = await getDatabase();
     const user =
-      (await getRequestUser(request, db)) ?? (await getCurrentUser());
+      await getRequestUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

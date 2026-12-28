@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import Razorpay from "razorpay";
+import { getRequestUser } from "@/lib/auth";
 import { getDatabase } from "@/lib/mongodb";
 import { limitRequest } from "@/lib/rate-limit";
 import { getPaymentSettings } from "@/lib/models/payment-settings";
@@ -7,7 +8,6 @@ import {
   calculateServerOrderTotals,
   CheckoutError,
   getRazorpayClientFactory,
-  getRequestUser,
   type RazorpayLike,
 } from "@/lib/checkout";
 import type { Cart } from "@/lib/types";
@@ -15,7 +15,7 @@ import type { Cart } from "@/lib/types";
 export async function POST(request: NextRequest) {
   try {
     const db = await getDatabase();
-    const user = await getRequestUser(request, db);
+    const user = await getRequestUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

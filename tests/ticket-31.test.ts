@@ -342,6 +342,7 @@ describe("Admin order operations, SKU cancel restore, invoice & courier tracking
 
       const customerId = new ObjectId();
       const customerToken = generateToken(customerId.toHexString(), "user");
+      await db.collection("users").insertOne({ _id: customerId, name: "Customer", status: "active" });
       const orderDocId = new ObjectId();
       await db.collection("orders").insertOne({
         _id: orderDocId,
