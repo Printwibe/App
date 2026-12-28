@@ -170,4 +170,52 @@ describe("Input security", () => {
       setBlobDeleteHandler(null);
     }
   });
+
+  it("changing or deleting a product removes only its own photos from storage", async () => {
+    const { setBlobDeleteHandler } = await import("@/lib/artwork-url");
+    const { PUT, DELETE } = await import("@/app/api/v1/admin/products/[id]/route");
+    const adminToken = await createTestAdminToken();
+    const store = "https://test.public.blob.vercel-storage.com";
+    const unsafe = [
+      `${store}/designs/someone/a.png`,
+      "https://evil.example/products/a.png?x=blob.vercel-storage.com",
+      "https://other.public.blob.vercel-storage.com/products/a.png",
+    ];
+    const _id = new ObjectId();
+    await db.collection("products").insertOne({
+      _id,
+      name: "Tee",
+      slug: "tee",
+      category: "x",
+      basePrice: 100,
+      isActive: true,
+      variants: [],
+      images: [`${store}/products/old.png`, `${store}/products/kept.png`, ...unsafe],
+    });
+    const call = (handler: typeof PUT | typeof DELETE, method: string, body?: object) =>
+      handler(
+        new NextRequest(`http://localhost:3000/api/v1/admin/products/${_id}`, {
+          method,
+          headers: { cookie: `admin-token=${adminToken}` },
+          body: body && JSON.stringify(body),
+        }),
+        { params: Promise.resolve({ id: String(_id) }) }
+      );
+
+    const deleted: string[] = [];
+    setBlobDeleteHandler(async (url) => {
+      deleted.push(url);
+    });
+    try {
+      assert.equal((await call(PUT, "PUT", { images: [`${store}/products/kept.png`] })).status, 200);
+      assert.deepEqual(deleted, [`${store}/products/old.png`]);
+
+      deleted.length = 0;
+      await db.collection("products").updateOne({ _id }, { $push: { images: { $each: unsafe } } } as never);
+      assert.equal((await call(DELETE, "DELETE")).status, 200);
+      assert.deepEqual(deleted, [`${store}/products/kept.png`]);
+    } finally {
+      setBlobDeleteHandler(null);
+    }
+  });
 });
