@@ -14,6 +14,10 @@ export async function POST() {
       path: "/",
     })
 
+    // Also end the Google session, or /api/auth/callback would sign in again.
+    cookieStore.delete("next-auth.session-token")
+    cookieStore.set("__Secure-next-auth.session-token", "", { secure: true, maxAge: 0, path: "/" })
+
     return NextResponse.json({ message: "Logged out successfully" })
   } catch (error) {
     console.error("Logout error:", error)

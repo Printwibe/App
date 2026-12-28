@@ -3,6 +3,8 @@ import type { User } from "./types"
 import bcrypt from "bcryptjs"
 import jwt from "jsonwebtoken"
 import { cookies } from "next/headers"
+import type { NextResponse } from "next/server"
+import { ObjectId } from "mongodb"
 import { env } from "./env"
 
 const JWT_SECRET = env.JWT_SECRET
@@ -28,35 +30,57 @@ export async function verifyLoginPassword(password: string, hash?: string): Prom
   return Boolean(hash) && matches
 }
 
-export function generateToken(userId: string, role: string): string {
-  return jwt.sign({ userId, role }, JWT_SECRET, { expiresIn: "7d" })
+export const USER_SESSION_SECONDS = 60 * 60 * 24 * 7
+
+export function generateToken(userId: string, role: string, tokenVersion = 0): string {
+  return jwt.sign({ userId, role, tokenVersion }, JWT_SECRET, { expiresIn: USER_SESSION_SECONDS })
 }
 
-export function verifyToken(token: string): { userId: string; role: string } | null {
+interface UserToken {
+  userId: string
+  role: string
+  tokenVersion?: number
+}
+
+export function verifyToken(token: string): UserToken | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as { userId: string; role: string }
+    return jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] }) as UserToken
   } catch {
     return null
   }
 }
 
+/**
+ * Loads the customer a session token belongs to. Returns null when the account
+ * is gone or deactivated, or when the session was revoked. Raising the
+ * account's `tokenVersion` revokes every session issued before.
+ */
+export async function getUserFromToken(token: string): Promise<User | null> {
+  const decoded = verifyToken(token)
+  if (!decoded || !ObjectId.isValid(decoded.userId)) return null
+
+  const db = await getDatabase()
+  const user = await db.collection<User>("users").findOne({ _id: new ObjectId(decoded.userId) })
+  if (!user || user.status === "inactive") return null
+  if ((user.tokenVersion ?? 0) !== (decoded.tokenVersion ?? 0)) return null
+  return user
+}
+
 export async function getCurrentUser(): Promise<User | null> {
   const cookieStore = await cookies()
   const token = cookieStore.get("auth-token")?.value
+  return token ? getUserFromToken(token) : null
+}
 
-  if (!token) return null
-
-  const decoded = verifyToken(token)
-  if (!decoded) return null
-
-  const db = await getDatabase()
-  const user = await db.collection<User>("users").findOne({
-    _id: { $eq: new (await import("mongodb")).ObjectId(decoded.userId) },
+export function setUserSessionCookie(response: NextResponse, user: User): void {
+  const token = generateToken(String(user._id), user.role || "user", user.tokenVersion)
+  response.cookies.set("auth-token", token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: USER_SESSION_SECONDS,
+    path: "/",
   })
-
-  if (!user || user.status === "inactive") return null
-
-  return user
 }
 
 /** Admin sessions are short because an admin can see every customer and order. */

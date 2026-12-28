@@ -56,7 +56,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const body = await request.json()
 
     // Don't allow password update through this endpoint
-    const { password, ...updateData } = body
+    const { password, tokenVersion, ...updateData } = body
 
     // Validate status if provided
     if (updateData.status && !["active", "inactive"].includes(updateData.status)) {
@@ -71,6 +71,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           ...updateData,
           updatedAt: new Date(),
         },
+        // Old sessions stay signed out even if the account is activated again.
+        ...(updateData.status === "inactive" && { $inc: { tokenVersion: 1 } }),
       }
     )
 

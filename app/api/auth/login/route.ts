@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getDatabase } from "@/lib/mongodb"
-import { verifyPassword, generateToken } from "@/lib/auth"
+import { setUserSessionCookie, verifyPassword } from "@/lib/auth"
 import type { User } from "@/lib/types"
 import { validateRequestBody } from "@/lib/validate"
 import { loginSchema } from "@/lib/validations"
@@ -54,9 +54,6 @@ export async function POST(request: NextRequest) {
 
     await clearLoginLimit(request, "customer", email)
 
-    // Generate JWT token
-    const token = generateToken(user._id!.toString(), user.role)
-
     const response = NextResponse.json({
       message: "Login successful",
       user: {
@@ -67,13 +64,7 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    // Set cookie
-    response.cookies.set("auth-token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-    })
+    setUserSessionCookie(response, user)
 
     return response
   } catch (error) {

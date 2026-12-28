@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type { NextRequest } from "next/server";
 import { ObjectId, type Db } from "mongodb";
-import { getCurrentUser, verifyToken } from "@/lib/auth";
+import { getCurrentUser, getUserFromToken } from "@/lib/auth";
 import {
   getEffectiveCustomizationFee,
   getEffectiveUnitPrice,
@@ -41,15 +41,7 @@ export async function getRequestUser(
   db: Db
 ): Promise<User | null> {
   const token = request.cookies.get("auth-token")?.value;
-  if (token) {
-    const decoded = verifyToken(token);
-    if (!decoded?.userId || !ObjectId.isValid(decoded.userId)) return null;
-    const user = await db
-      .collection<User>("users")
-      .findOne({ _id: new ObjectId(decoded.userId) });
-    if (!user || user.status === "inactive") return null;
-    return user;
-  }
+  if (token) return getUserFromToken(token);
   return getCurrentUser();
 }
 

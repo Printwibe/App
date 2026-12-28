@@ -106,11 +106,17 @@ export const authOptions: NextAuthOptions = {
 
       if (account?.provider === "google") {
         token.provider = "google"
+        const db = await getDatabase()
+        const dbUser = await db
+          .collection<User>("users")
+          .findOne({ email: token.email.toLowerCase() }, { projection: { tokenVersion: 1 } })
+        token.tokenVersion = dbUser?.tokenVersion ?? 0
       }
 
       return token
     },
     async session({ session, token }) {
+      session.tokenVersion = token.tokenVersion
       if (session.user) {
         session.user.id = token.id as string
         session.user.email = token.email as string

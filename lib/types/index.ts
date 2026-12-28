@@ -21,6 +21,7 @@ export interface User {
   dob?: Date | null;
   role: "user" | "admin";
   status?: "active" | "inactive";
+  tokenVersion?: number; // Raised to sign the user out everywhere
   addresses: Address[];
   // OAuth fields
   provider?: "credentials" | "google"; // Authentication provider
