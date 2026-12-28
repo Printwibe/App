@@ -50,6 +50,7 @@ export default function AdminCategoriesPage() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
+  const [seeding, setSeeding] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const fetchCategories = async () => {
@@ -127,6 +128,33 @@ export default function AdminCategoriesPage() {
       toast.error(err instanceof Error ? err.message : "Could not save order");
     } finally {
       setReordering(false);
+    }
+  };
+
+  const handleLoadStarterCategories = async () => {
+    setSeeding(true);
+    setErrorBanner(null);
+    try {
+      const response = await fetch("/api/v1/admin/categories/seed", {
+        method: "POST",
+      });
+      const data = (await response.json()) as {
+        created?: number;
+        message?: string;
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(data.error || "Could not load starter categories");
+      }
+      toast.success(data.message || "Starter categories added");
+      await fetchCategories();
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Could not load starter categories";
+      setErrorBanner(msg);
+      toast.error(msg);
+    } finally {
+      setSeeding(false);
     }
   };
 
@@ -210,12 +238,33 @@ export default function AdminCategoriesPage() {
                 Create your first category to start organizing your products and customization options.
               </p>
             </div>
-            <Button asChild className="bg-[#0369a1] hover:bg-[#075985] text-white">
-              <Link href="/v1/admin/categories/new">
-                <Plus className="mr-1.5 h-4 w-4" />
-                New Category
-              </Link>
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button
+                type="button"
+                onClick={handleLoadStarterCategories}
+                disabled={seeding}
+                className="bg-[#0369a1] hover:bg-[#075985] text-white"
+              >
+                {seeding ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                    Adding categories...
+                  </>
+                ) : (
+                  "Load Starter Categories"
+                )}
+              </Button>
+              <Button
+                asChild
+                variant="outline"
+                className="border-[#e2e8f0] bg-white text-[#0f2744]"
+              >
+                <Link href="/v1/admin/categories/new">
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  New Category
+                </Link>
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="overflow-x-auto">
