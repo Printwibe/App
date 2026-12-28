@@ -11,6 +11,7 @@ import {
 } from "@/lib/products";
 import type {
   CartItem,
+  Order,
   OrderItem,
   Product,
   ProductVariant,
@@ -459,59 +460,65 @@ export function verifyRazorpaySignature(
   return crypto.timingSafeEqual(expectedBuf, actualBuf);
 }
 
-type StockItem = Pick<OrderItem, "productId" | "variant" | "quantity">;
+export type StockItem = Pick<OrderItem, "productId" | "name" | "variant" | "quantity">;
 
-function buildVariantFilter(productId: ObjectId, variant: StockItem["variant"]) {
-  const sku = variant?.sku?.trim();
-  if (sku) {
-    return {
-      _id: productId,
-      "variants.sku": sku,
-    };
-  }
+/** Older variants have no SKU, and may not store an empty size or color at all. */
+function buildVariantMatch(variant: StockItem["variant"]) {
+  if (variant?.sku?.trim()) return { sku: variant.sku };
   return {
-    _id: productId,
-    "variants.size": variant?.size ?? "",
-    "variants.color": variant?.color ?? "",
+    size: variant?.size || { $in: ["", null] },
+    color: variant?.color || { $in: ["", null] },
   };
 }
 
-export async function deductOrderStock(
+function changeStock(db: Db, item: StockItem, change: number) {
+  const match = {
+    ...buildVariantMatch(item.variant),
+    ...(change < 0 && { stock: { $gte: -change } }),
+  };
+  return db.collection("products").updateOne(
+    { _id: new ObjectId(String(item.productId)), variants: { $elemMatch: match } },
+    { $inc: { "variants.$.stock": change }, $set: { updatedAt: new Date() } }
+  );
+}
+
+/**
+ * Takes stock for a whole order, or for none of it. Each step checks and lowers
+ * the stock in one database operation, so two customers can never buy the same
+ * last item. Returns the first item without enough stock, or null on success.
+ */
+export async function reserveOrderStock(
   db: Db,
   items: StockItem[]
-): Promise<void> {
-  const productsCollection = db.collection<Product>("products");
-  for (const item of items) {
-    const productId =
-      item.productId instanceof ObjectId
-        ? item.productId
-        : new ObjectId(String(item.productId));
-    await productsCollection.updateOne(
-      buildVariantFilter(productId, item.variant),
-      {
-        $inc: { "variants.$.stock": -item.quantity },
-        $set: { updatedAt: new Date() },
+): Promise<StockItem | null> {
+  const reserved: StockItem[] = [];
+  try {
+    for (const item of items) {
+      const result = await changeStock(db, item, -item.quantity);
+      if (result.modifiedCount === 0) {
+        await restoreOrderStock(db, reserved);
+        return item;
       }
-    );
+      reserved.push(item);
+    }
+    return null;
+  } catch (error) {
+    await restoreOrderStock(db, reserved);
+    throw error;
   }
 }
 
-export async function restoreOrderStock(
-  db: Db,
-  items: StockItem[]
-): Promise<void> {
-  const productsCollection = db.collection<Product>("products");
+export async function restoreOrderStock(db: Db, items: StockItem[]): Promise<void> {
   for (const item of items) {
-    const productId =
-      item.productId instanceof ObjectId
-        ? item.productId
-        : new ObjectId(String(item.productId));
-    await productsCollection.updateOne(
-      buildVariantFilter(productId, item.variant),
-      {
-        $inc: { "variants.$.stock": item.quantity },
-        $set: { updatedAt: new Date() },
-      }
-    );
+    await changeStock(db, item, item.quantity);
   }
+}
+
+/**
+ * Whether cancelling this order must put its items back in stock. Older orders
+ * have no `stockReserved` field; for them the status tells.
+ */
+export function holdsStock(order: Pick<Order, "orderStatus" | "stockReserved">): boolean {
+  if (order.orderStatus === "cancelled" || order.orderStatus === "delivered") return false;
+  return order.stockReserved ?? order.orderStatus !== "pending";
 }

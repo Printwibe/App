@@ -10,9 +10,10 @@ import {
   calculateServerOrderTotals,
   CheckoutError,
   claimPromoCodeUsage,
-  deductOrderStock,
   isAllowedPaymentMethod,
   releasePromoCodeUsage,
+  reserveOrderStock,
+  restoreOrderStock,
   verifyRazorpaySignature,
 } from "@/lib/checkout";
 import {
@@ -141,21 +142,6 @@ export async function POST(request: NextRequest) {
     // If a promo code was supplied and is invalid/exhausted, reject explicitly
     if (typeof promoCode === "string" && promoCode.trim().length > 0 && totals.promoError) {
       return NextResponse.json({ error: totals.promoError }, { status: 400 });
-    }
-
-    // Check variant stock availability
-    for (const priced of totals.items) {
-      if (priced.matchedVariant.stock < priced.quantity) {
-        const label =
-          priced.variant.sku ||
-          `${priced.variant.size} - ${priced.variant.color}`;
-        return NextResponse.json(
-          {
-            error: `Insufficient stock for ${priced.name} (${label}). Available: ${priced.matchedVariant.stock}`,
-          },
-          { status: 400 }
-        );
-      }
     }
 
     // Generate order ID early for blob path
@@ -348,6 +334,7 @@ export async function POST(request: NextRequest) {
       razorpayPaymentId:
         paymentMethod === "razorpay" ? String(razorpayPaymentId) : undefined,
       orderStatus: "confirmed",
+      stockReserved: true,
       subtotal: totals.subtotal,
       shipping: totals.shipping,
       tax: 0,
@@ -358,42 +345,38 @@ export async function POST(request: NextRequest) {
       updatedAt: new Date(),
     };
 
-    // Atomically enforce promo usageLimit and increment usedCount right before order insertion
-    let promoClaimed = false;
-    if (totals.appliedPromoCode) {
-      const claimed = await claimPromoCodeUsage(db, totals.appliedPromoCode);
-      if (!claimed) {
-        return NextResponse.json(
-          { error: "This promo code has reached its usage limit or is no longer valid." },
-          { status: 400 }
-        );
-      }
-      promoClaimed = true;
+    const unavailable = await reserveOrderStock(db, order.items);
+    if (unavailable) {
+      const { sku, size, color } = unavailable.variant;
+      return NextResponse.json(
+        { error: `Insufficient stock for ${unavailable.name} (${sku || `${size} - ${color}`}).` },
+        { status: 400 }
+      );
     }
 
+    // From here on, a failure must give back the stock and the promo code use.
+    let promoClaimed = false;
     let insertResult;
     try {
-      insertResult = await db.collection<Order>("orders").insertOne(order);
-    } catch (insertError) {
-      if (promoClaimed && totals.appliedPromoCode) {
-        try {
-          await releasePromoCodeUsage(db, totals.appliedPromoCode);
-        } catch (rollbackErr) {
-          console.error("Promo usage rollback failed:", rollbackErr);
+      if (totals.appliedPromoCode) {
+        promoClaimed = await claimPromoCodeUsage(db, totals.appliedPromoCode);
+        if (!promoClaimed) {
+          throw new CheckoutError(
+            "This promo code has reached its usage limit or is no longer valid."
+          );
         }
       }
-      throw insertError;
+      insertResult = await db.collection<Order>("orders").insertOne(order);
+    } catch (error) {
+      await restoreOrderStock(db, order.items);
+      if (promoClaimed && totals.appliedPromoCode) {
+        await releasePromoCodeUsage(db, totals.appliedPromoCode);
+      }
+      if (error instanceof CheckoutError) {
+        return NextResponse.json({ error: error.message }, { status: error.status });
+      }
+      throw error;
     }
-
-    // Deduct inventory by canonical sku (legacy { size, color } fallback)
-    await deductOrderStock(
-      db,
-      totals.items.map((item) => ({
-        productId: item.productId,
-        variant: item.variant,
-        quantity: item.quantity,
-      }))
-    );
 
     // Clear cart
     await db.collection<Cart>("carts").deleteOne({ userId: user._id });

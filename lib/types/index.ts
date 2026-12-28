@@ -362,6 +362,7 @@ export interface Order {
     | "shipped"
     | "delivered"
     | "cancelled";
+  stockReserved?: boolean; // False once the stock was given back
   tracking?: {
     courierName?: string;
     trackingNumber?: string;
