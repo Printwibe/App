@@ -49,7 +49,7 @@ export default function OrdersPage() {
         </p>
         <Link
           href="/products"
-          className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#009fe3] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0284c7]"
+          className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#0369a1] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#075985]"
         >
           Browse Products
           <ArrowRight className="h-4 w-4" />

@@ -71,7 +71,7 @@ export function ProductCard({ product }: ProductCardProps) {
 
         <Link
           href={`/products/${product.slug}`}
-          className="mt-1 inline-flex h-9 w-full items-center justify-center rounded-lg border border-[#009fe3] bg-white px-3 text-sm font-semibold text-[#0369a1] transition-colors hover:bg-[#009fe3] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009fe3] focus-visible:ring-offset-1"
+          className="mt-1 inline-flex h-9 w-full items-center justify-center rounded-lg border border-[#009fe3] bg-white px-3 text-sm font-semibold text-[#0369a1] transition-colors hover:bg-[#0369a1] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009fe3] focus-visible:ring-offset-1"
         >
           {ctaLabel}
         </Link>

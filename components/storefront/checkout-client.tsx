@@ -456,7 +456,7 @@ export function CheckoutClient() {
         <div className="mt-6 flex justify-center gap-3">
           <Link
             href="/login"
-            className="rounded-lg bg-[#009fe3] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0284c7]"
+            className="rounded-lg bg-[#0369a1] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#075985]"
           >
             Sign In
           </Link>
@@ -483,7 +483,7 @@ export function CheckoutClient() {
         </p>
         <Link
           href="/products"
-          className="mt-6 inline-flex items-center rounded-lg bg-[#009fe3] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0284c7]"
+          className="mt-6 inline-flex items-center rounded-lg bg-[#0369a1] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#075985]"
         >
           Browse Products
         </Link>
@@ -903,7 +903,7 @@ export function CheckoutClient() {
           <button
             type="submit"
             disabled={submitting || noPaymentMethodsEnabled}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#009fe3] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#0284c7] disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0369a1] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#075985] disabled:opacity-50"
           >
             {submitting ? (
               <>

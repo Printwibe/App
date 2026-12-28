@@ -280,7 +280,7 @@ export function BulkQuoteClient({
           </Button>
           <Button
             asChild
-            className="w-full bg-[#009fe3] text-white hover:bg-[#0284c7] sm:w-auto"
+            className="w-full bg-[#0369a1] text-white hover:bg-[#075985] sm:w-auto"
           >
             <Link href="/products">Browse Products</Link>
           </Button>
@@ -577,7 +577,7 @@ export function BulkQuoteClient({
               type="submit"
               size="lg"
               disabled={isSubmitting || isUploading}
-              className="w-full bg-[#009fe3] px-8 font-semibold text-white hover:bg-[#0284c7] sm:w-auto"
+              className="w-full bg-[#0369a1] px-8 font-semibold text-white hover:bg-[#075985] sm:w-auto"
             >
               {isSubmitting ? (
                 <>

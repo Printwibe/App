@@ -463,7 +463,7 @@ export function CategoryBuilder({ mode, initialData }: CategoryBuilderProps) {
           <Button
             type="submit"
             disabled={saving}
-            className="bg-[#009fe3] hover:bg-[#008cc8] text-white"
+            className="bg-[#0369a1] hover:bg-[#075985] text-white"
           >
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {mode === "create" ? "Create Category" : "Save Changes"}
@@ -1019,7 +1019,7 @@ export function CategoryBuilder({ mode, initialData }: CategoryBuilderProps) {
                       onClick={() => updateAttribute(idx, { role: "variant" })}
                       className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
                         attr.role === "variant"
-                          ? "bg-[#009fe3] text-white"
+                          ? "bg-[#0369a1] text-white"
                           : "text-[#475569] hover:text-[#0f172a]"
                       }`}
                     >
@@ -1061,7 +1061,7 @@ export function CategoryBuilder({ mode, initialData }: CategoryBuilderProps) {
         <Button
           type="submit"
           disabled={saving}
-          className="bg-[#009fe3] hover:bg-[#008cc8] text-white"
+          className="bg-[#0369a1] hover:bg-[#075985] text-white"
         >
           {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {mode === "create" ? "Create Category" : "Save Changes"}

@@ -1,11 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { verifyAdminToken } from "@/lib/auth"
+import { saveLocalUpload, shouldUseLocalUploadFallback } from "@/lib/local-upload"
 import { put } from "@vercel/blob"
 
 export async function POST(request: NextRequest) {
   try {
-    // Verify Vercel Blob is configured
-    if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    const useLocalFallback = shouldUseLocalUploadFallback()
+
+    // Verify Vercel Blob is configured (unless using dev-only local fallback)
+    if (!process.env.BLOB_READ_WRITE_TOKEN && !useLocalFallback) {
       console.error("BLOB_READ_WRITE_TOKEN is not configured")
       return NextResponse.json(
         { error: "Storage not configured. Please add BLOB_READ_WRITE_TOKEN to your .env file." },
@@ -53,11 +56,14 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Upload to Vercel Blob
-    const blob = await put(`products/${Date.now()}-${file.name}`, file, {
-      access: "public",
-      token: process.env.BLOB_READ_WRITE_TOKEN,
-    })
+    // Upload to Vercel Blob (or dev-only local disk fallback)
+    const blobPath = `products/${Date.now()}-${file.name}`
+    const blob = useLocalFallback
+      ? await saveLocalUpload(blobPath, file)
+      : await put(blobPath, file, {
+          access: "public",
+          token: process.env.BLOB_READ_WRITE_TOKEN,
+        })
 
     return NextResponse.json({
       url: blob.url,

@@ -198,7 +198,7 @@ function OrderSuccessContent() {
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
             <Link
               href={`/profile/orders/${encodeURIComponent(order?.orderId || orderId || "")}`}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#009fe3] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0284c7]"
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0369a1] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#075985]"
             >
               Track Order
               <ArrowRight className="h-4 w-4" />

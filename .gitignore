@@ -40,3 +40,4 @@ next-env.d.ts
 
 .github
 .superpowers/
+/public/uploads/local/

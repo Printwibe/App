@@ -289,7 +289,7 @@ export default function AdminInquiriesPage() {
             {counts.bulk}
           </span>
           {counts.bulkNew > 0 && (
-            <span className="rounded-full bg-[#009fe3] px-2 py-0.5 text-[11px] font-semibold text-white tabular-nums">
+            <span className="rounded-full bg-[#0369a1] px-2 py-0.5 text-[11px] font-semibold text-white tabular-nums">
               {counts.bulkNew} new
             </span>
           )}
@@ -318,7 +318,7 @@ export default function AdminInquiriesPage() {
             {counts.contact}
           </span>
           {counts.contactNew > 0 && (
-            <span className="rounded-full bg-[#009fe3] px-2 py-0.5 text-[11px] font-semibold text-white tabular-nums">
+            <span className="rounded-full bg-[#0369a1] px-2 py-0.5 text-[11px] font-semibold text-white tabular-nums">
               {counts.contactNew} new
             </span>
           )}

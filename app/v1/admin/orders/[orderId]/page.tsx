@@ -561,7 +561,7 @@ export default function OrderPrintSheetPage() {
           <Button
             size="sm"
             onClick={() => window.print()}
-            className="bg-[#009fe3] font-semibold text-white hover:bg-[#0284c7]"
+            className="bg-[#0369a1] font-semibold text-white hover:bg-[#075985]"
           >
             <Printer className="mr-1.5 h-4 w-4" />
             Print Sheet

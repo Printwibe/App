@@ -470,7 +470,7 @@ export function CatalogClient({
                 <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
                 <span>Filters</span>
                 {activeFilterCount > 0 && (
-                  <span className="tabular-nums rounded-full bg-[#009fe3] px-1.5 py-0.5 text-[11px] font-bold text-white">
+                  <span className="tabular-nums rounded-full bg-[#0369a1] px-1.5 py-0.5 text-[11px] font-bold text-white">
                     {activeFilterCount}
                   </span>
                 )}
@@ -615,7 +615,7 @@ export function CatalogClient({
                 <button
                   type="button"
                   onClick={clearAllFilters}
-                  className="mt-5 inline-flex h-10 items-center justify-center rounded-lg bg-[#009fe3] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#008cc8]"
+                  className="mt-5 inline-flex h-10 items-center justify-center rounded-lg bg-[#0369a1] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#075985]"
                 >
                   Reset Filters
                 </button>

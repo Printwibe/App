@@ -6,6 +6,7 @@ import {
   type BlobPutFn,
   validateUploadFile,
 } from "@/lib/customization";
+import { saveLocalUpload, shouldUseLocalUploadFallback } from "@/lib/local-upload";
 import type { CustomDesign } from "@/lib/types";
 import { put } from "@vercel/blob";
 import { ObjectId } from "mongodb";
@@ -69,11 +70,18 @@ export async function POST(request: NextRequest) {
       blobPath = `designs/${userId.toHexString()}/${timestamp}-${sanitizedFilename}`;
     }
 
-    const putFn: BlobPutFn = getUploadBlobHandler() ?? put;
-    const blob = await putFn(blobPath, file, {
-      access: "public",
-      contentType: validation.normalizedMimeType || file.type,
-    });
+    const overridePut = getUploadBlobHandler();
+    const blob = overridePut
+      ? await overridePut(blobPath, file, {
+          access: "public",
+          contentType: validation.normalizedMimeType || file.type,
+        })
+      : shouldUseLocalUploadFallback()
+        ? await saveLocalUpload(blobPath, file)
+        : await (put as BlobPutFn)(blobPath, file, {
+            access: "public",
+            contentType: validation.normalizedMimeType || file.type,
+          });
 
     const db = await getDatabase();
     const designsCollection = db.collection<CustomDesign>("customDesigns");

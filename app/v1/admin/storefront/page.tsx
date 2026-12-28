@@ -298,7 +298,7 @@ export default function AdminStorefrontPage() {
           <Button
             onClick={handleSaveStorefront}
             disabled={saving}
-            className="bg-[#009fe3] hover:bg-[#0284c7] text-white"
+            className="bg-[#0369a1] hover:bg-[#075985] text-white"
           >
             {saving ? (
               <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
@@ -706,7 +706,7 @@ export default function AdminStorefrontPage() {
         <Button
           onClick={handleSaveStorefront}
           disabled={saving}
-          className="bg-[#009fe3] hover:bg-[#0284c7] text-white"
+          className="bg-[#0369a1] hover:bg-[#075985] text-white"
         >
           {saving ? (
             <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />

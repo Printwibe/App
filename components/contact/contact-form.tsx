@@ -194,7 +194,7 @@ export function ContactForm() {
       <Button
         type="submit"
         size="lg"
-        className="w-full bg-[#009fe3] font-semibold text-white hover:bg-[#0284c7] sm:w-auto"
+        className="w-full bg-[#0369a1] font-semibold text-white hover:bg-[#075985] sm:w-auto"
         disabled={isSubmitting}
       >
         {isSubmitting ? (
