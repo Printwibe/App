@@ -24,7 +24,8 @@ interface Notification {
   createdAt: string;
 }
 
-const REFRESH_MS = 30_000;
+/** Every check is a paid-for request on the hosting, so do not check too often. */
+const REFRESH_MS = 120_000;
 
 export function AdminNotifications() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
