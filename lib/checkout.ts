@@ -270,7 +270,19 @@ export async function releasePromoCodeUsage(
   return Boolean(result);
 }
 
+interface RazorpayPayment {
+  id: string;
+  order_id: string | null;
+  status: string;
+  amount: number | string;
+  currency: string;
+}
+
 export type RazorpayLike = {
+  payments: {
+    fetch: (paymentId: string) => Promise<RazorpayPayment>;
+    capture: (paymentId: string, amount: number, currency: string) => Promise<RazorpayPayment>;
+  };
   orders: {
     create: (params: {
       amount: number;

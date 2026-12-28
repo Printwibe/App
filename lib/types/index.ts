@@ -363,6 +363,7 @@ export interface Order {
     | "delivered"
     | "cancelled";
   stockReserved?: boolean; // False once the stock was given back
+  attention?: string; // Problem an admin must solve, such as "paid but sold out"
   tracking?: {
     courierName?: string;
     trackingNumber?: string;

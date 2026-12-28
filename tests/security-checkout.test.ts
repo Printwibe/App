@@ -2,7 +2,14 @@ import { describe, it, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 import { ObjectId, type Db } from "mongodb";
-import { startTestDb, clearTestDb, stopTestDb, createTestAdminToken } from "./helpers";
+import {
+  startTestDb,
+  clearTestDb,
+  stopTestDb,
+  createRazorpayMock,
+  createTestAdminToken,
+  signRazorpayPayment,
+} from "./helpers";
 
 const address = {
   type: "home",
@@ -14,6 +21,7 @@ const address = {
   country: "India",
 };
 const productId = new ObjectId();
+const razorpay = createRazorpayMock();
 let db: Db;
 let adminToken: string;
 
@@ -52,6 +60,25 @@ async function placeCod(cookie: string, extra: Record<string, unknown> = {}) {
   );
 }
 
+async function startPayment(cookie: string) {
+  const { POST } = await import("@/app/api/payments/razorpay/route");
+  const res = await POST(post("/api/payments/razorpay", cookie, { shippingAddress: address }));
+  return { status: res.status, razorpayOrderId: (await res.json()).orderId as string };
+}
+
+async function finishPayment(cookie: string, razorpayOrderId: string, razorpayPaymentId: string) {
+  const { POST } = await import("@/app/api/orders/route");
+  const res = await POST(
+    post("/api/orders", cookie, {
+      paymentMethod: "razorpay",
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature: signRazorpayPayment(razorpayOrderId, razorpayPaymentId),
+    })
+  );
+  return { status: res.status, orderId: (await res.json()).orderId as string };
+}
+
 async function stock() {
   return (await db.collection("products").findOne({ _id: productId }))?.variants[0].stock;
 }
@@ -60,9 +87,12 @@ describe("Checkout security", () => {
   before(async () => {
     db = (await startTestDb()).db;
     adminToken = await createTestAdminToken();
+    const { setRazorpayClientFactory } = await import("@/lib/checkout");
+    setRazorpayClientFactory(() => razorpay);
   });
   beforeEach(async () => {
     await clearTestDb();
+    razorpay.reset();
     await db.collection("products").insertOne({
       _id: productId,
       name: "Tee",
@@ -114,5 +144,78 @@ describe("Checkout security", () => {
     await admin.PUT(post("/order", adminCookie, { status: "confirmed" }, "PUT"), params);
     await admin.PUT(post("/order", adminCookie, { status: "cancelled" }, "PUT"), params);
     assert.equal(await stock(), 1);
+  });
+
+  it("uses one payment for one order, with the items that were paid for", async () => {
+    const { userId, cookie } = await seedCustomer();
+    const { razorpayOrderId } = await startPayment(cookie);
+    razorpay.pay("pay_1", razorpayOrderId);
+
+    // Attack: fill the cart with more items after the price was fixed.
+    await db
+      .collection("carts")
+      .updateOne({ userId }, { $set: { "items.0.quantity": 50, updatedAt: new Date(Date.now() + 5) } });
+    const first = await finishPayment(cookie, razorpayOrderId, "pay_1");
+    assert.equal(first.status, 200);
+    const order = await db.collection("orders").findOne({ orderId: first.orderId });
+    assert.equal(order?.items[0].quantity, 1);
+    assert.equal(order?.paymentStatus, "paid");
+    assert.equal(await db.collection("carts").countDocuments({ userId }), 1, "changed cart is kept");
+
+    // Attack: use the same payment again.
+    const again = await finishPayment(cookie, razorpayOrderId, "pay_1");
+    assert.equal(again.orderId, first.orderId);
+    assert.equal(await db.collection("orders").countDocuments(), 1);
+    assert.equal(await stock(), 0);
+  });
+
+  it("creates one order when the same payment is confirmed in parallel", async () => {
+    await db.collection("products").updateOne({ _id: productId }, { $set: { "variants.0.stock": 9 } });
+    const { userId, cookie } = await seedCustomer();
+    const { razorpayOrderId } = await startPayment(cookie);
+    razorpay.pay("pay_1", razorpayOrderId, { status: "authorized" });
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () => finishPayment(cookie, razorpayOrderId, "pay_1"))
+    );
+    assert.deepEqual(results.map((r) => r.status), [200, 200, 200, 200]);
+    assert.equal(new Set(results.map((r) => r.orderId)).size, 1);
+    assert.equal(await stock(), 8);
+    assert.equal(await db.collection("carts").countDocuments({ userId }), 0);
+  });
+
+  it("rejects payments that are foreign, too small, unfinished or for another order", async () => {
+    const { cookie } = await seedCustomer();
+    const { cookie: stranger } = await seedCustomer();
+    const { razorpayOrderId } = await startPayment(cookie);
+    razorpay.pay("pay_ok", razorpayOrderId);
+    razorpay.pay("pay_small", razorpayOrderId, { amount: 100 });
+    razorpay.pay("pay_usd", razorpayOrderId, { currency: "USD" });
+    razorpay.pay("pay_failed", razorpayOrderId, { status: "failed" });
+    razorpay.pay("pay_other", "order_other", { amount: 1_000_000 });
+
+    assert.equal((await finishPayment(stranger, razorpayOrderId, "pay_ok")).status, 400);
+    assert.equal((await finishPayment(cookie, "order_unknown", "pay_ok")).status, 400);
+    for (const id of ["pay_small", "pay_usd", "pay_failed", "pay_other"]) {
+      assert.equal((await finishPayment(cookie, razorpayOrderId, id)).status, 400, id);
+    }
+    assert.equal(await db.collection("orders").countDocuments(), 0);
+    assert.equal(await stock(), 1);
+  });
+
+  it("keeps a paid order that sold out during payment and flags it for the admin", async () => {
+    const [a, b] = [await seedCustomer(), await seedCustomer()];
+    const { razorpayOrderId } = await startPayment(a.cookie);
+    assert.equal((await placeCod(b.cookie)).status, 200);
+    razorpay.pay("pay_1", razorpayOrderId);
+
+    const { status, orderId } = await finishPayment(a.cookie, razorpayOrderId, "pay_1");
+    assert.equal(status, 200);
+    const order = await db.collection("orders").findOne({ orderId });
+    assert.equal(order?.orderStatus, "pending");
+    assert.match(order?.attention, /not enough stock/i);
+    assert.equal(await stock(), 0);
+
+    const { cookie: late } = await seedCustomer();
+    assert.equal((await startPayment(late)).status, 400, "no payment for sold out items");
   });
 });

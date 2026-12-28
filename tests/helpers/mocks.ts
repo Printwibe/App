@@ -60,7 +60,21 @@ export interface MockRazorpayOrder {
   status: "created";
 }
 
+export interface MockRazorpayPayment {
+  id: string;
+  order_id: string;
+  status: string;
+  amount: number;
+  currency: string;
+}
+
 export interface RazorpayMock {
+  /** Simulates a customer paying a created order. */
+  pay: (paymentId: string, orderId: string, overrides?: Partial<MockRazorpayPayment>) => void;
+  payments: {
+    fetch: (paymentId: string) => Promise<MockRazorpayPayment>;
+    capture: (paymentId: string) => Promise<MockRazorpayPayment>;
+  };
   createdOrders: MockRazorpayOrder[];
   orders: {
     create: (params: {
@@ -92,10 +106,26 @@ export function signRazorpayPayment(
  */
 export function createRazorpayMock(): RazorpayMock {
   const createdOrders: MockRazorpayOrder[] = [];
+  const payments = new Map<string, MockRazorpayPayment>();
   let seq = 1;
+  const fetchPayment = async (id: string) => {
+    const payment = payments.get(id);
+    if (!payment) throw new Error(`Unknown payment ${id}`);
+    return payment;
+  };
 
   return {
     createdOrders,
+    pay(id, order_id, overrides = {}) {
+      const amount = createdOrders.find((o) => o.id === order_id)?.amount ?? 0;
+      payments.set(id, { id, order_id, status: "captured", amount, currency: "INR", ...overrides });
+    },
+    payments: {
+      fetch: fetchPayment,
+      async capture(id) {
+        return Object.assign(await fetchPayment(id), { status: "captured" });
+      },
+    },
     orders: {
       async create(params) {
         const order: MockRazorpayOrder = {
@@ -112,6 +142,7 @@ export function createRazorpayMock(): RazorpayMock {
     signPayment: signRazorpayPayment,
     reset() {
       createdOrders.length = 0;
+      payments.clear();
       seq = 1;
     },
   };
