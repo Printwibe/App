@@ -1,8 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
-import { del } from "@vercel/blob";
 import { getDatabase } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/admin-auth";
+import { deleteBlob, isOwnUpload } from "@/lib/artwork-url";
 import { updateProductSchema } from "@/lib/validations";
 import {
   buildCategorySummary,
@@ -11,6 +11,15 @@ import {
   resolveCustomizationMode,
 } from "@/lib/products";
 import type { Product } from "@/lib/types";
+
+/** Only photos in our own product folder, never other links or customer artwork. */
+async function deleteProductImages(urls: string[]) {
+  try {
+    await Promise.all(urls.filter((url) => isOwnUpload(url, "products")).map(deleteBlob));
+  } catch (blobError) {
+    console.error("Warning: Failed to delete some images from Vercel Blob:", blobError);
+  }
+}
 
 export async function GET(
   request: NextRequest,
@@ -201,22 +210,7 @@ async function handleUpdate(
       const removedImages = existingProduct.images.filter(
         (oldUrl: string) => !data.images!.includes(oldUrl)
       );
-      const blobUrls = removedImages.filter(
-        (url: string) =>
-          url.includes("blob.vercel-storage.com") ||
-          url.includes("public.blob.vercel-storage.com")
-      );
-      if (blobUrls.length > 0) {
-        try {
-          await Promise.all(
-            blobUrls.map((url: string) =>
-              del(url, { token: process.env.BLOB_READ_WRITE_TOKEN })
-            )
-          );
-        } catch (blobError) {
-          console.error("Warning: Failed to delete some images from Vercel Blob:", blobError);
-        }
-      }
+      await deleteProductImages(removedImages);
     }
 
     return NextResponse.json({
@@ -258,22 +252,7 @@ export async function DELETE(
     await db.collection<Product>("products").deleteOne({ _id: productObjectId });
 
     if (product.images && product.images.length > 0 && process.env.BLOB_READ_WRITE_TOKEN) {
-      const blobUrls = product.images.filter(
-        (url) =>
-          url.includes("blob.vercel-storage.com") ||
-          url.includes("public.blob.vercel-storage.com")
-      );
-      if (blobUrls.length > 0) {
-        try {
-          await Promise.all(
-            blobUrls.map((url) =>
-              del(url, { token: process.env.BLOB_READ_WRITE_TOKEN })
-            )
-          );
-        } catch (blobError) {
-          console.error("Warning: Failed to delete some images from Vercel Blob:", blobError);
-        }
-      }
+      await deleteProductImages(product.images);
     }
 
     return NextResponse.json({ message: "Product deleted successfully" });
