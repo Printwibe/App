@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { ObjectId } from "mongodb";
-import { startTestDb, clearTestDb, stopTestDb } from "./helpers";
+import { startTestDb, clearTestDb, stopTestDb, createTestAdminToken } from "./helpers";
 
 function makeRequest(
   url: string,
@@ -28,8 +28,7 @@ describe("Ticket #33: Dynamic branding, invoices, emails, SEO & 404", () => {
 
   before(async () => {
     await startTestDb();
-    const { generateAdminToken } = await import("@/lib/auth");
-    adminToken = generateAdminToken(new ObjectId().toHexString());
+    adminToken = await createTestAdminToken();
   });
 
   beforeEach(async () => {

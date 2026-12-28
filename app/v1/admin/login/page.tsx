@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 
@@ -13,6 +13,15 @@ export default function AdminLoginPage() {
   });
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+
+  // Skip the form when this browser already has a valid admin session.
+  useEffect(() => {
+    fetch("/api/v1/admin/auth/me")
+      .then((response) => {
+        if (response.ok) router.replace("/v1/admin");
+      })
+      .catch(() => {});
+  }, [router]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({

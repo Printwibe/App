@@ -47,45 +47,28 @@ export async function getCurrentUser(): Promise<User | null> {
   return user
 }
 
-// DEPRECATED: Do not use for admin routes
-// This checks the 'users' collection, not 'admins' collection
-// Use verifyAdminToken() or getCurrentAdmin() instead
-export async function isAdmin(): Promise<boolean> {
-  const user = await getCurrentUser()
-  return user?.role === "admin"
+/** Admin sessions are short because an admin can see every customer and order. */
+export const ADMIN_SESSION_SECONDS = 60 * 60 * 8
+
+export function generateAdminToken(adminId: string, tokenVersion = 0): string {
+  return jwt.sign({ adminId, type: "admin", tokenVersion }, ADMIN_JWT_SECRET, {
+    expiresIn: ADMIN_SESSION_SECONDS,
+  })
 }
 
-export function generateAdminToken(adminId: string): string {
-  return jwt.sign({ adminId, type: "admin" }, ADMIN_JWT_SECRET, { expiresIn: "7d" })
-}
-
-export function verifyAdminToken(token: string): { adminId: string; type: string } | null {
+/**
+ * Checks only the signature and token type. Routes must use requireAdmin()
+ * from lib/admin-auth.ts, which also checks that the account is still active.
+ */
+export function verifyAdminToken(
+  token: string
+): { adminId: string; type: "admin"; tokenVersion?: number } | null {
   try {
-    return jwt.verify(token, ADMIN_JWT_SECRET) as { adminId: string; type: string }
+    const decoded = jwt.verify(token, ADMIN_JWT_SECRET, { algorithms: ["HS256"] })
+    if (typeof decoded === "string" || decoded.type !== "admin") return null
+    if (typeof decoded.adminId !== "string") return null
+    return decoded as unknown as { adminId: string; type: "admin"; tokenVersion?: number }
   } catch {
     return null
   }
-}
-
-export async function getCurrentAdmin() {
-  const cookieStore = await cookies()
-  const token = cookieStore.get("admin-token")?.value
-
-  if (!token) return null
-
-  const decoded = verifyAdminToken(token)
-  if (!decoded) return null
-
-  const db = await getDatabase()
-  const { ObjectId } = await import("mongodb")
-  const admin = await db.collection("admins").findOne({
-    _id: new ObjectId(decoded.adminId),
-  })
-
-  return admin
-}
-
-export async function isAdminAuthenticated(): Promise<boolean> {
-  const admin = await getCurrentAdmin()
-  return !!admin
 }

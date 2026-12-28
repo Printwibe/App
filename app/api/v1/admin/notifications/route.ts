@@ -1,11 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { verifyAdminToken } from "@/lib/auth"
+import { requireAdmin } from "@/lib/admin-auth"
 import { Notifications } from "@/lib/models/notifications"
 
 export async function GET(request: NextRequest) {
   try {
-    const token = request.cookies.get("admin-token")?.value
-    if (!token || !verifyAdminToken(token)) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
@@ -24,8 +23,7 @@ export async function GET(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
-    const token = request.cookies.get("admin-token")?.value
-    if (!token || !verifyAdminToken(token)) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 

@@ -38,6 +38,7 @@ export interface Admin {
   role: "admin";
   name: string;
   status: "active" | "inactive";
+  tokenVersion?: number; // Increase to end all existing sessions
   createdAt: Date;
   updatedAt: Date;
 }

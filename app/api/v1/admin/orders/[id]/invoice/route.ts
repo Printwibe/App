@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
-import { verifyAdminToken } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-auth";
 import { getDatabase } from "@/lib/mongodb";
 import { createInvoiceResponse } from "@/lib/invoice-response";
 import { buildOrderLookupQuery } from "@/lib/orders";
@@ -11,13 +11,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const token = request.cookies.get("admin-token")?.value;
-    if (!token) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const adminAuth = verifyAdminToken(token);
-    if (!adminAuth) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

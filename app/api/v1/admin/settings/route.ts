@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
-import { verifyAdminToken } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-auth";
 import {
   DEFAULT_ANNOUNCEMENT_BAR,
   DEFAULT_HERO,
@@ -52,19 +52,13 @@ export interface StoreSettings {
   createdAt?: Date;
 }
 
-function getAuthenticatedAdmin(request: NextRequest) {
-  const token = request.cookies.get("admin-token")?.value;
-  if (!token) return null;
-  return verifyAdminToken(token);
-}
-
 /**
  * GET /api/v1/admin/settings
  * Get store settings (admin only)
  */
 export async function GET(request: NextRequest) {
   try {
-    if (!getAuthenticatedAdmin(request)) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -122,7 +116,7 @@ export async function GET(request: NextRequest) {
  */
 export async function PUT(request: NextRequest) {
   try {
-    if (!getAuthenticatedAdmin(request)) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

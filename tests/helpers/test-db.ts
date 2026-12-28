@@ -1,8 +1,9 @@
 import { MongoMemoryServer } from "mongodb-memory-server";
-import type { Db, MongoClient } from "mongodb";
+import { ObjectId, type Db, type Document, type MongoClient } from "mongodb";
 
 let mongod: MongoMemoryServer | null = null;
 let testClient: MongoClient | null = null;
+let testAdmins: Document[] = [];
 
 /**
  * Sets deterministic test environment variables before any app module
@@ -52,6 +53,26 @@ export async function clearTestDb(): Promise<void> {
   const db = testClient.db("printwibe");
   const collections = await db.collections();
   await Promise.all(collections.map((c) => c.deleteMany({})));
+  if (testAdmins.length > 0) await db.collection("admins").insertMany(testAdmins);
+}
+
+/**
+ * Creates an active admin and returns a session token for it.
+ * The account survives `clearTestDb()`, so it can be created once in `before()`.
+ */
+export async function createTestAdminToken(): Promise<string> {
+  const { getDatabase } = await import("@/lib/mongodb");
+  const { generateAdminToken } = await import("@/lib/auth");
+  const admin = {
+    _id: new ObjectId(),
+    name: "Test Admin",
+    email: `admin-${testAdmins.length}@example.com`,
+    role: "admin",
+    status: "active",
+  };
+  testAdmins.push(admin);
+  await (await getDatabase()).collection("admins").insertOne(admin);
+  return generateAdminToken(admin._id.toHexString());
 }
 
 /**
@@ -62,6 +83,7 @@ export async function stopTestDb(): Promise<void> {
     await testClient.close();
     testClient = null;
   }
+  testAdmins = [];
   if (global._mongoClientPromise) {
     global._mongoClientPromise = undefined;
   }

@@ -78,6 +78,10 @@ function validateEnv(): Env {
     throw new Error("ADMIN_JWT_SECRET must be at least 32 characters long");
   }
 
+  if (jwtSecret === adminJwtSecret) {
+    throw new Error("JWT_SECRET and ADMIN_JWT_SECRET must be different");
+  }
+
   // Check for default/insecure values
   const insecureValues = [
     "your-secret-key",

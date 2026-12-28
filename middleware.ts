@@ -20,12 +20,9 @@ export function middleware(request: NextRequest) {
   // ADMIN ROUTES PROTECTION
   // ===========================================
   if (pathname.startsWith("/v1/admin")) {
-    // Allow access to admin login page without token
+    // Always allow the login page. A cookie alone does not prove a valid session,
+    // so the page itself checks and forwards admins who are already signed in.
     if (pathname === "/v1/admin/login") {
-      // If already logged in as admin, redirect to dashboard
-      if (adminToken) {
-        return NextResponse.redirect(new URL("/v1/admin", request.url))
-      }
       return NextResponse.next()
     }
 

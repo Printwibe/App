@@ -1,5 +1,5 @@
 import { connectDB, getDatabase } from "@/lib/mongodb"
-import { verifyAdminToken } from "@/lib/auth"
+import { requireAdmin } from "@/lib/admin-auth"
 import { restoreOrderStock } from "@/lib/checkout"
 import { sendOrderShippedEmail } from "@/lib/email"
 import { buildOrderLookupQuery } from "@/lib/orders"
@@ -21,13 +21,7 @@ function isValidHttpUrl(url: string): boolean {
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = req.cookies.get("admin-token")?.value
-    if (!token) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const adminAuth = verifyAdminToken(token)
-    if (!adminAuth) {
+    if (!(await requireAdmin(req))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
@@ -94,13 +88,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const token = req.cookies.get("admin-token")?.value
-    if (!token) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const adminAuth = verifyAdminToken(token)
-    if (!adminAuth) {
+    if (!(await requireAdmin(req))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 

@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { verifyAdminToken } from "@/lib/auth"
+import { requireAdmin } from "@/lib/admin-auth"
 import { del } from "@vercel/blob"
 
 export async function DELETE(request: NextRequest) {
@@ -12,14 +12,7 @@ export async function DELETE(request: NextRequest) {
       )
     }
 
-    // Verify admin token
-    const token = request.cookies.get("admin-token")?.value
-    if (!token) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const adminAuth = verifyAdminToken(token)
-    if (!adminAuth) {
+    if (!(await requireAdmin(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 

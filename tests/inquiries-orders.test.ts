@@ -2,7 +2,7 @@ import { describe, it, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 import { ObjectId } from "mongodb";
-import { startTestDb, clearTestDb, stopTestDb, createBlobMock } from "./helpers";
+import { startTestDb, clearTestDb, stopTestDb, createBlobMock, createTestAdminToken } from "./helpers";
 import { MAX_UPLOAD_SIZE_BYTES } from "@/lib/customization";
 
 function makeRequest(
@@ -38,8 +38,7 @@ describe("Bulk Quotes, Admin Inquiries & Legacy Orders (ticket #23)", () => {
 
   before(async () => {
     await startTestDb();
-    const { generateAdminToken } = await import("@/lib/auth");
-    adminToken = generateAdminToken(new ObjectId().toHexString());
+    adminToken = await createTestAdminToken();
     const { setBulkUploadBlobHandler } = await import("@/lib/customization");
     setBulkUploadBlobHandler(blobMock.put);
   });

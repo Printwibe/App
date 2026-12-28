@@ -1,10 +1,9 @@
 import { describe, it, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
-import { ObjectId } from "mongodb";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { startTestDb, clearTestDb, stopTestDb } from "./helpers";
+import { startTestDb, clearTestDb, stopTestDb, createTestAdminToken } from "./helpers";
 
 function makeAdminRequest(
   url: string,
@@ -29,8 +28,7 @@ describe("Storefront shell, settings defaults & dynamic catalog filters (#20)", 
 
   before(async () => {
     await startTestDb();
-    const { generateAdminToken } = await import("@/lib/auth");
-    adminToken = generateAdminToken(new ObjectId().toHexString());
+    adminToken = await createTestAdminToken();
   });
 
   beforeEach(async () => {
