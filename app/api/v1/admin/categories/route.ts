@@ -4,7 +4,7 @@ import { ensureIndexes, isDuplicate } from "@/lib/indexes";
 import { requireAdmin } from "@/lib/admin-auth";
 import { createCategorySchema } from "@/lib/validations";
 import {
-  countProductsInCategory,
+  countProductsByCategory,
   generateUniqueCategorySlug,
   normalizeCategoryAttributes,
   normalizePreviewTemplates,
@@ -24,12 +24,11 @@ export async function GET(request: NextRequest) {
       .sort({ sortOrder: 1, name: 1 })
       .toArray();
 
-    const withCounts = await Promise.all(
-      categories.map(async (cat) => ({
-        ...cat,
-        productCount: cat._id ? await countProductsInCategory(db, cat._id, cat.slug, false) : 0,
-      }))
-    );
+    const counts = await countProductsByCategory(db, categories, false);
+    const withCounts = categories.map((category) => ({
+      ...category,
+      productCount: counts.get(category.slug) ?? 0,
+    }));
 
     return NextResponse.json({ categories: withCounts });
   } catch (error) {

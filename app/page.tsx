@@ -9,18 +9,15 @@ import {
   Truck,
   Upload,
 } from "lucide-react";
-import { getDatabase } from "@/lib/mongodb";
-import { buildWhatsAppHref, mergePublicSettings } from "@/lib/storefront";
-import { buildCategorySummary, resolveCustomizationMode } from "@/lib/products";
+import { buildWhatsAppHref } from "@/lib/storefront";
+import { createCategoryLookup, loadStorefront, toStorefrontProduct } from "@/lib/storefront-data";
 import { pageMetadata } from "@/lib/seo";
 import { siteJsonLd } from "@/lib/structured-data";
 import { JsonLd } from "@/components/storefront/json-ld";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { ProductCard } from "@/components/storefront/product-card";
 import { FaqAccordion } from "@/components/storefront/faq-accordion";
-import type { StorefrontCategory, StorefrontProduct } from "@/components/storefront/types";
-import type { Category, Product } from "@/lib/types";
-import type { StoreSettings } from "@/app/api/v1/admin/settings/route";
+import type { Product } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -33,103 +30,23 @@ export const metadata: Metadata = pageMetadata({
 });
 
 async function loadHomepageData() {
-  const db = await getDatabase();
-  const [settingsDoc, rawCategories, featuredDocs] = await Promise.all([
-    db.collection<StoreSettings>("settings").findOne({}),
-    db
-      .collection<Category>("categories")
-      .find({ isActive: true })
-      .sort({ sortOrder: 1, name: 1 })
-      .toArray(),
+  const { db, settings, categoryDocs, categories } = await loadStorefront();
+  const newest = (filter: Partial<Product>) =>
     db
       .collection<Product>("products")
-      .find({ isActive: true, isFeatured: true })
-      .sort({ createdAt: -1 })
-      .limit(8)
-      .toArray(),
-  ]);
-
-  let productDocs = featuredDocs;
-  if (productDocs.length === 0) {
-    productDocs = await db
-      .collection<Product>("products")
-      .find({ isActive: true })
+      .find({ isActive: true, ...filter })
       .sort({ createdAt: -1 })
       .limit(8)
       .toArray();
-  }
 
-  const catById = new Map<string, Category>();
-  const catBySlug = new Map<string, Category>();
-  for (const cat of rawCategories) {
-    if (cat._id) catById.set(cat._id.toHexString(), cat);
-    catBySlug.set(cat.slug, cat);
-  }
-
-  const categories: StorefrontCategory[] = rawCategories.map((c) => ({
-    _id: c._id?.toHexString(),
-    name: c.name,
-    slug: c.slug,
-    description: c.description,
-    imageUrl: c.imageUrl,
-    customizationMode: c.customizationMode,
-    customizationOptional: c.customizationOptional,
-    defaultCustomizationPrice: c.defaultCustomizationPrice,
-    attributes: c.attributes ?? [],
-    sortOrder: c.sortOrder,
-    isFeatured: c.isFeatured,
-    isActive: c.isActive,
-  }));
-
-  const products: StorefrontProduct[] = productDocs.map((p) => {
-    const matchedCat =
-      (p.categoryId ? catById.get(p.categoryId.toHexString()) : undefined) ??
-      catBySlug.get(p.category);
-    const resolvedCustomizationMode = resolveCustomizationMode(p, matchedCat);
-    const summary = matchedCat ? buildCategorySummary(matchedCat) : null;
-
-    return {
-      _id: p._id?.toHexString(),
-      name: p.name,
-      slug: p.slug,
-      description: p.description,
-      category: p.category,
-      categoryId: p.categoryId?.toHexString(),
-      basePrice: p.basePrice,
-      compareAtPrice: p.compareAtPrice,
-      customizationPrice: p.customizationPrice,
-      customizationModeOverride: p.customizationModeOverride ?? null,
-      resolvedCustomizationMode,
-      attributes: p.attributes ?? {},
-      customFields: p.customFields ?? [],
-      images: p.images ?? [],
-      variants: (p.variants ?? []).map((v) => ({
-        attributes: v.attributes ?? {},
-        size: v.size,
-        color: v.color,
-        priceOverride: v.priceOverride,
-        stock: v.stock,
-        sku: v.sku,
-      })),
-      allowCustomization: p.allowCustomization,
-      isFeatured: p.isFeatured,
-      isActive: p.isActive,
-      categorySummary: summary
-        ? {
-            _id: summary._id?.toHexString(),
-            name: summary.name,
-            slug: summary.slug,
-            customizationMode: summary.customizationMode,
-            attributes: summary.attributes,
-          }
-        : null,
-    };
-  });
+  const featured = await newest({ isFeatured: true });
+  const productDocs = featured.length > 0 ? featured : await newest({});
+  const { forProduct } = createCategoryLookup(categoryDocs);
 
   return {
-    settings: mergePublicSettings(settingsDoc),
+    settings,
     categories,
-    products,
+    products: productDocs.map((product) => toStorefrontProduct(product, forProduct(product))),
   };
 }
 

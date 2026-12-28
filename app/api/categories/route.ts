@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
-import { countProductsInCategory } from "@/lib/categories";
+import { countProductsByCategory } from "@/lib/categories";
 import type { Category } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
@@ -19,12 +19,11 @@ export async function GET(request: NextRequest) {
       .sort({ sortOrder: 1, name: 1 })
       .toArray();
 
-    const withCounts = await Promise.all(
-      categories.map(async (cat) => ({
-        ...cat,
-        productCount: cat._id ? await countProductsInCategory(db, cat._id, cat.slug, true) : 0,
-      }))
-    );
+    const counts = await countProductsByCategory(db, categories, true);
+    const withCounts = categories.map((category) => ({
+      ...category,
+      productCount: counts.get(category.slug) ?? 0,
+    }));
 
     return NextResponse.json({ categories: withCounts });
   } catch (error) {

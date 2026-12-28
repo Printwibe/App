@@ -447,3 +447,49 @@ export interface ContactInquiry {
   createdAt: Date;
   updatedAt?: Date;
 }
+
+// Store settings, edited in the admin panel
+export interface StoreSettings {
+  _id?: string;
+  storeName: string;
+  logoUrl?: string;
+  adminEmail: string;
+  supportEmail: string;
+  phone?: string;
+  whatsappNumber?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  country: string;
+  postalCode?: string;
+  businessHours?: string;
+  aboutUs?: string;
+  shippingCost: number;
+  freeShippingThreshold?: number;
+  lowStockThreshold?: number;
+  taxRate?: number;
+  currency: string;
+  announcementBar?: {
+    enabled: boolean;
+    text: string;
+  };
+  hero?: {
+    headline: string;
+    subcopy: string;
+    primaryCta: string;
+    secondaryCta: string;
+    imageUrl?: string;
+  };
+  faqs?: Array<{
+    question: string;
+    answer: string;
+  }>;
+  socialMedia?: {
+    facebook?: string;
+    twitter?: string;
+    instagram?: string;
+    linkedin?: string;
+  };
+  updatedAt?: Date;
+  createdAt?: Date;
+}
