@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import { useRouter } from "next/navigation";
+import { announceAddedToCart } from "@/lib/consent";
 import type { StorefrontProduct, StorefrontProductVariant } from "../types";
 import {
   getDefaultPrintArea,
@@ -347,6 +348,7 @@ export function useCustomizer({
       }
 
       window.dispatchEvent(new Event("cart-updated"));
+      announceAddedToCart(product.slug);
       router.push("/cart");
     } catch {
       setSubmitError("Network error. Please try again.");

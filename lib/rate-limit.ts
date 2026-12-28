@@ -43,6 +43,8 @@ export const rateLimits = {
   bulkUpload: { windowMs: 10 * MINUTE, maxRequests: 10 },
   bulkQuote: { windowMs: HOUR, maxRequests: 10 },
   contact: { windowMs: HOUR, maxRequests: 5 },
+  // One request per visit, but many phones can share one IP address.
+  visit: { windowMs: HOUR, maxRequests: 600 },
   errorAlert: { windowMs: HOUR, maxRequests: 1 },
   errorAlertTotal: { windowMs: HOUR, maxRequests: 10 },
 } satisfies Record<string, RateLimitConfig>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, FileText, ShieldCheck, Truck, RotateCcw } from "lucide-react";
 import { sanitizePageHtml } from "@/lib/sanitize-page";
 import { loadStorefront } from "@/lib/storefront-data";
+import { CookieDetails } from "@/components/storefront/cookie-details";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import type { LegalPage, LegalPageType } from "@/lib/types";
 
@@ -135,6 +136,7 @@ export async function LegalPageView({ type }: { type: LegalPageType }) {
                   </p>
                 </div>
               )}
+              {type === "privacy" && <CookieDetails />}
             </article>
           </div>
         </div>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
+  ChartNoAxesCombined,
   FolderKanban,
   Package,
   ShoppingCart,
@@ -19,6 +20,7 @@ import { Button } from "@/components/ui/button";
 
 const navItems = [
   { href: "/v1/admin", label: "Overview", icon: LayoutDashboard },
+  { href: "/v1/admin/analytics", label: "Analytics", icon: ChartNoAxesCombined },
   { href: "/v1/admin/categories", label: "Categories", icon: FolderKanban },
   { href: "/v1/admin/products", label: "Products", icon: Package },
   { href: "/v1/admin/orders", label: "Orders", icon: ShoppingCart },

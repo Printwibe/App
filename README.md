@@ -86,6 +86,14 @@ A full-stack e-commerce platform for custom printed merchandise built with Next.
   - Protected by `Authorization: Bearer <CRON_SECRET>`
   - Cleans up expired Vercel Blob design files for orders with `orderStatus: "delivered"` (>180 days) and `orderStatus: "cancelled"` (>90 days)
 
+### Analytics and Cookies
+
+- The admin page `/v1/admin/analytics` loads its numbers with one request when it is opened. It has no timer or live connection, so it does not use up the hosting limits. Days follow Indian time.
+- Sales come from the orders. Visitor numbers come from the `visits` collection.
+- Nothing is recorded until a visitor accepts the cookie notice (`components/storefront/cookie-notice.tsx`). The same choice switches on Vercel Analytics and Google Analytics (`NEXT_PUBLIC_GA_MEASUREMENT_ID`).
+- The browser collects the pages of a visit and sends them together to `/api/visit` when the visitor leaves. A visit holds no name, email, account or IP address, and is deleted after 13 months.
+- New cookies must be added to `components/storefront/cookie-details.tsx`, which is shown on the privacy page.
+
 ### Database Rules
 
 - `lib/indexes.ts` lists the unique rules (one account per email, one product per link, and so on) and the indexes. The app creates them by itself the first time it needs them.
