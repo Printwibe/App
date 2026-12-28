@@ -128,6 +128,62 @@ export const createProductSchema = z.object({
 
 export const updateProductSchema = createProductSchema.partial()
 
+// Customization data that the browser may save with a cart item. Unknown fields are dropped.
+const artworkUrlSchema = z.string().trim().min(1).max(2000)
+const shortText = z.string().max(300)
+
+export const customizationDataSchema = z.object({
+  mode: customizationModeSchema.optional(),
+  buyPlain: z.boolean().optional(),
+  placement: z.string().max(100).optional(),
+  notes: z.string().max(2000, "Notes can have at most 2000 characters").optional(),
+  uploads: z
+    .array(
+      z.object({
+        url: artworkUrlSchema,
+        filename: shortText,
+        contentType: shortText.optional(),
+        size: z.number().min(0).optional(),
+        designId: shortText.optional(),
+      })
+    )
+    .max(20)
+    .optional(),
+  viewDesigns: z
+    .record(
+      z.string().regex(/^[\w-]{1,60}$/),
+      z.object({
+        designId: shortText.optional(),
+        viewId: shortText.optional(),
+        url: artworkUrlSchema.optional(),
+        filename: shortText.optional(),
+        contentType: shortText.optional(),
+        customPosition: z.object({
+          x: z.number(),
+          y: z.number(),
+          width: z.number().optional(),
+          height: z.number().optional(),
+          scale: z.number().optional(),
+          rotation: z.number(),
+        }),
+      })
+    )
+    .refine((views) => Object.keys(views).length <= 20, "Too many designs")
+    .optional(),
+  designLibrary: z
+    .array(
+      z.object({
+        id: shortText,
+        name: shortText,
+        url: artworkUrlSchema,
+        contentType: shortText.optional(),
+        size: z.number().min(0).optional(),
+      })
+    )
+    .max(20)
+    .optional(),
+})
+
 // Cart Schemas
 export const addToCartSchema = z.object({
   productId: z.string().min(1, "Product ID is required"),

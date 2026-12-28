@@ -288,4 +288,54 @@ describe("Checkout security", () => {
     assert.equal(await stock(), 2);
     assert.equal((await db.collection("orders").findOne({ orderId }))?.attention, undefined);
   });
+
+  it("always charges the print fee when artwork is attached", async () => {
+    const artwork = {
+      buyPlain: true, // attack: "plain" item with a design attached
+      notes: "Print this please",
+      uploads: [
+        { url: "https://x.example/a.png", filename: "a.png", contentType: "image/png", size: 1 },
+      ],
+      surprise: { $where: "1" },
+    };
+    const { userId, cookie } = await seedCustomer();
+    const { POST } = await import("@/app/api/cart/route");
+    const update = await import("@/app/api/cart/update-customization/route");
+    const loadCart = () => db.collection("carts").findOne({ userId });
+
+    const res = await POST(
+      post("/api/cart", cookie, {
+        productId: String(productId),
+        variant: { sku: "TEE" },
+        quantity: 1,
+        isCustomized: false,
+        buyPlain: true,
+        customizationData: artwork,
+      })
+    );
+    assert.equal(res.status, 200);
+    const added = (await loadCart())!.items[1];
+    assert.equal(added.isCustomized, true);
+    assert.equal(added.customizationFee, 100);
+    assert.equal(added.customizationData.surprise, undefined);
+
+    // Attack: add a plain item first and attach the design afterwards.
+    const put = (itemIndex: number, customizationData: unknown) =>
+      update.PUT(post("/api/cart/update-customization", cookie, { itemIndex, customizationData }, "PUT"));
+    assert.equal((await put(0, artwork)).status, 200);
+    assert.equal((await loadCart())!.items[0].customizationFee, 100);
+    assert.equal((await put(0, { buyPlain: true, notes: "hi" })).status, 200);
+    assert.equal((await loadCart())!.items[0].customizationFee, 0);
+    assert.equal((await put(9, artwork)).status, 404);
+
+    // Old carts that already hold such an item are corrected at checkout.
+    await db.collection("carts").updateOne(
+      { userId },
+      { $set: { items: [{ ...added, isCustomized: false, buyPlain: true, customizationFee: 0, customizationData: artwork }] } }
+    );
+    const { orderId } = await (await placeCod(cookie)).json();
+    const order = await db.collection("orders").findOne({ orderId });
+    assert.equal(order?.total, 600);
+    assert.equal(order?.items[0].isCustomized, true);
+  });
 });

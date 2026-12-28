@@ -1,7 +1,13 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { getRequestUser } from "@/lib/auth";
-import { containsDataUrl, getEffectiveCustomizationFee, getEffectiveUnitPrice } from "@/lib/customization";
+import {
+  containsDataUrl,
+  getEffectiveCustomizationFee,
+  getEffectiveUnitPrice,
+  resolveItemCustomization,
+} from "@/lib/customization";
+import { customizationDataSchema } from "@/lib/validations";
 import { resolveCategoryForProduct, resolveCustomizationMode } from "@/lib/products";
 import type { Cart, CartItem, Product } from "@/lib/types";
 import { ObjectId } from "mongodb";
@@ -71,16 +77,9 @@ export async function POST(request: NextRequest) {
       quantity,
       isCustomized,
       buyPlain,
-      customDesignId,
-      tempDesigns,
-      customizationData,
     } = body;
 
-    if (
-      containsDataUrl(customizationData) ||
-      containsDataUrl(tempDesigns) ||
-      containsDataUrl(body.customDesigns)
-    ) {
+    if (containsDataUrl(body.customizationData)) {
       return NextResponse.json(
         {
           error:
@@ -88,6 +87,11 @@ export async function POST(request: NextRequest) {
         },
         { status: 400 }
       );
+    }
+
+    const parsed = customizationDataSchema.optional().safeParse(body.customizationData ?? undefined);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid customization details" }, { status: 400 });
     }
 
     if (!productId || !ObjectId.isValid(String(productId))) {
@@ -122,8 +126,12 @@ export async function POST(request: NextRequest) {
         )
       : undefined;
 
-    const effectiveBuyPlain = Boolean(buyPlain || customizationData?.buyPlain);
-    const effectiveIsCustomized = Boolean(isCustomized && !effectiveBuyPlain && resolvedMode !== "none");
+    const customization = resolveItemCustomization(resolvedMode, {
+      isCustomized: isCustomized === true,
+      buyPlain: buyPlain === true,
+      customizationData: parsed.data,
+    });
+    const effectiveIsCustomized = customization.isCustomized;
     const computedUnitPrice = getEffectiveUnitPrice(product.basePrice, matchedVariant);
     const computedCustomizationFee = effectiveIsCustomized
       ? getEffectiveCustomizationFee(resolvedMode, product.customizationPrice, false)
@@ -143,13 +151,7 @@ export async function POST(request: NextRequest) {
       image: product.images?.[0] || "/placeholder.svg",
       variant: normalizedVariant,
       quantity: qty,
-      isCustomized: effectiveIsCustomized,
-      buyPlain: effectiveBuyPlain || undefined,
-      customDesignId: customDesignId && ObjectId.isValid(String(customDesignId))
-        ? new ObjectId(String(customDesignId))
-        : undefined,
-      tempDesigns: tempDesigns || undefined,
-      customizationData: customizationData || undefined,
+      ...customization,
       unitPrice: computedUnitPrice,
       customizationFee: computedCustomizationFee,
     };

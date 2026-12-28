@@ -4,6 +4,7 @@ import { ObjectId, type Db } from "mongodb";
 import {
   getEffectiveCustomizationFee,
   getEffectiveUnitPrice,
+  resolveItemCustomization,
 } from "@/lib/customization";
 import {
   resolveCategoryForProduct,
@@ -47,6 +48,7 @@ export interface PricedOrderItem {
   quantity: number;
   isCustomized: boolean;
   buyPlain?: boolean;
+  customizationData?: CartItem["customizationData"];
   unitPrice: number;
   customizationFee: number;
   itemTotal: number;
@@ -352,9 +354,9 @@ export async function calculateServerOrderTotals(
     });
     const resolvedMode = resolveCustomizationMode(product, categoryDoc);
 
-    const buyPlain = Boolean(item.buyPlain || item.customizationData?.buyPlain);
-    const isCustomized = Boolean(
-      item.isCustomized && !buyPlain && resolvedMode !== "none"
+    const { isCustomized, buyPlain, customizationData } = resolveItemCustomization(
+      resolvedMode,
+      item
     );
 
     const unitPrice = getEffectiveUnitPrice(product.basePrice, matchedVariant);
@@ -387,7 +389,8 @@ export async function calculateServerOrderTotals(
       },
       quantity: qty,
       isCustomized,
-      buyPlain: buyPlain || undefined,
+      buyPlain,
+      customizationData,
       unitPrice,
       customizationFee,
       itemTotal,

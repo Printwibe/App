@@ -96,8 +96,8 @@ export async function createOrderDraft(
 
   const draft: OrderDraft = {
     userId,
-    items: totals.items.map((priced, index) => {
-      const customizationData = cart.items[index].customizationData;
+    items: totals.items.map((priced) => {
+      const { customizationData } = priced;
       return {
         productId: priced.productId,
         name: priced.name,
