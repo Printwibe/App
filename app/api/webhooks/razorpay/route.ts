@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { reportError } from "@/lib/alerts";
 import { CheckoutError, verifyHmacSignature } from "@/lib/checkout";
-import { logError } from "@/lib/logger";
 import { getDatabase } from "@/lib/mongodb";
 import { completePaidOrder } from "@/lib/place-order";
 
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
     await completePaidOrder(db, String(payment.order_id), String(payment.id));
     return NextResponse.json({ received: true });
   } catch (error) {
-    logError(error, { endpoint: "/api/webhooks/razorpay" });
+    await reportError(error, "POST /api/webhooks/razorpay");
     // A payment that can never match an order must not be sent again for hours.
     if (error instanceof CheckoutError && error.status === 400) {
       return NextResponse.json({ received: true });

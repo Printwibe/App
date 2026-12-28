@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { reportError } from "@/lib/alerts";
 import { getDatabase } from "@/lib/mongodb";
 import { getRequestUser } from "@/lib/auth";
 import type { Order } from "@/lib/types";
@@ -62,7 +63,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof CheckoutError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error("Order creation error:", error);
+    await reportError(error, "POST /api/orders");
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

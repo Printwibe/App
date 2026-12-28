@@ -650,3 +650,34 @@ export async function sendPasswordResetEmail(data: PasswordResetEmailData) {
     return false;
   }
 }
+
+export interface ErrorAlertData {
+  place: string;
+  message: string;
+  time: Date;
+}
+
+/**
+ * Tells the owner about an unexpected server error
+ */
+export async function sendErrorAlertEmail(rawData: ErrorAlertData) {
+  if (!isEmailConfigured || !env.ADMIN_EMAIL) return false;
+  const data = escapeHtmlDeep({ place: rawData.place, message: rawData.message });
+  const time = rawData.time.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+
+  await transporter.sendMail({
+    from: `"PrintWibe Alerts" <${env.GMAIL_USER}>`,
+    to: env.ADMIN_EMAIL,
+    subject: `[PrintWibe] Website error in ${rawData.place}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px;">
+        <h2 style="color: #0f2744;">Something failed on the website</h2>
+        <p><strong>Where:</strong> ${data.place}</p>
+        <p><strong>Error:</strong> ${data.message}</p>
+        <p><strong>Time:</strong> ${time} (India)</p>
+        <p>The full error is in Vercel, under Logs. You get this email at most once an hour for the same problem.</p>
+      </div>
+    `,
+  });
+  return true;
+}

@@ -43,6 +43,8 @@ export const rateLimits = {
   bulkUpload: { windowMs: 10 * MINUTE, maxRequests: 10 },
   bulkQuote: { windowMs: HOUR, maxRequests: 10 },
   contact: { windowMs: HOUR, maxRequests: 5 },
+  errorAlert: { windowMs: HOUR, maxRequests: 1 },
+  errorAlertTotal: { windowMs: HOUR, maxRequests: 10 },
 } satisfies Record<string, RateLimitConfig>
 
 export type RateLimitName = keyof typeof rateLimits
