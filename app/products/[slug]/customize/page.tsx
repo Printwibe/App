@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: CustomizePageProps): Promise<
   const db = await getDatabase();
   const product = await db.collection<Product>("products").findOne({ slug, isActive: true });
   return {
-    title: product ? `Customize ${product.name} | PrintWibe` : "Customize Product | PrintWibe",
+    title: product ? `Customize ${product.name}` : "Customize Product",
     description: product
       ? `Upload your design and customize ${product.name} with PrintWibe.`
       : "Customize your PrintWibe product online.",

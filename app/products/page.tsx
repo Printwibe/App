@@ -10,6 +10,7 @@ import {
   resolveCustomizationMode,
 } from "@/lib/products";
 import { mergePublicSettings } from "@/lib/storefront";
+import { categoryPath, hasCatalogFilters, pageMetadata, toMetaDescription } from "@/lib/seo";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { CatalogClient } from "@/components/storefront/catalog-client";
 import type { StorefrontCategory, StorefrontProduct } from "@/components/storefront/types";
@@ -22,39 +23,51 @@ interface ProductsPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-function getParam(raw: string | string[] | undefined): string {
-  if (Array.isArray(raw)) return raw[0] ?? "";
-  return raw ?? "";
+function toUrlParams(raw: Record<string, string | string[] | undefined>): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [key, val] of Object.entries(raw)) {
+    if (Array.isArray(val)) {
+      for (const v of val) params.append(key, v);
+    } else if (typeof val === "string") {
+      params.set(key, val);
+    }
+  }
+  return params;
 }
 
 export async function generateMetadata({ searchParams }: ProductsPageProps): Promise<Metadata> {
-  const params = await searchParams;
-  const category = getParam(params.category).trim();
-  const label = category
-    ? category
-        .split("-")
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(" ")
+  const params = toUrlParams(await searchParams);
+  const slug = params.get("category")?.trim() || "";
+  const { page } = getPaging(params);
+
+  const category = slug
+    ? await (await getDatabase()).collection<Category>("categories").findOne({ slug, isActive: true })
     : null;
 
-  return {
-    title: label ? `${label} | PrintWibe` : "Shop Custom Printed Products | PrintWibe",
-    description: label
-      ? `Customize and order ${label.toLowerCase()} online with GST-inclusive INR pricing and all-India shipping.`
-      : "Browse custom printed T-shirts, mugs, bottles, photoframes, and personalized gifts across India.",
-  };
+  const name = category?.name ?? "Shop Custom Printed Products";
+  const title = page > 1 ? `${name} - Page ${page}` : name;
+  const description = category
+    ? toMetaDescription(
+        category.description,
+        `Customize and order ${category.name} online with GST-inclusive INR pricing and all-India shipping.`
+      )
+    : "Browse custom printed T-shirts, mugs, bottles, photo frames and personalized gifts, delivered across India.";
+
+  // Filtered lists and unknown categories are for visitors, not for search results.
+  if (hasCatalogFilters(params) || (slug && !category)) {
+    return { title, description, robots: { index: false, follow: true } };
+  }
+
+  return pageMetadata({
+    title,
+    description,
+    path: categoryPath(slug, page),
+    image: category?.imageUrl ? { url: category.imageUrl, alt: category.name } : undefined,
+  });
 }
 
 export default async function ProductsPage({ searchParams }: ProductsPageProps) {
-  const rawParams = await searchParams;
-  const urlParams = new URLSearchParams();
-  for (const [key, val] of Object.entries(rawParams)) {
-    if (Array.isArray(val)) {
-      for (const v of val) urlParams.append(key, v);
-    } else if (typeof val === "string") {
-      urlParams.set(key, val);
-    }
-  }
+  const urlParams = toUrlParams(await searchParams);
 
   const categorySlug = urlParams.get("category")?.trim() || "";
   const search = urlParams.get("search")?.trim() || "";

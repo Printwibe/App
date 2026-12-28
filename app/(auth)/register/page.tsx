@@ -9,7 +9,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { sanitizeNextUrl } from "@/lib/auth-redirect";
 
 export const metadata: Metadata = {
-  title: "Create Account | PrintWibe",
+  title: "Create Account",
   description: "Create your PrintWibe account for faster checkout and order tracking across India.",
 };
 

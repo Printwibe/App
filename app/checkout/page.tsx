@@ -3,7 +3,7 @@ import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { CheckoutClient } from "@/components/storefront/checkout-client";
 
 export const metadata: Metadata = {
-  title: "Checkout | PrintWibe",
+  title: "Checkout",
   description: "Complete your PrintWibe order securely with Razorpay or Cash on Delivery.",
 };
 

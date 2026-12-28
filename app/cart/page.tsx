@@ -3,7 +3,7 @@ import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { CartClient } from "@/components/storefront/cart-client";
 
 export const metadata: Metadata = {
-  title: "Shopping Cart | PrintWibe",
+  title: "Shopping Cart",
   description: "Review your customized products, apply promo codes, and proceed to GST-inclusive checkout.",
 };
 

@@ -383,6 +383,7 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
                 <img
                   src={images[activeImageIndex]}
                   alt={`${product.name} — view ${activeImageIndex + 1}`}
+                  fetchPriority="high"
                   className="h-full w-full object-contain object-center p-4"
                 />
               ) : (

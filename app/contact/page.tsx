@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { MapPin, Phone, Mail, Clock, MessageCircle, ArrowRight } from "lucide-react";
 import { getDatabase } from "@/lib/mongodb";
@@ -9,11 +10,12 @@ import type { StorefrontCategory } from "@/components/storefront/types";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Contact Us — PrintWibe",
+export const metadata: Metadata = pageMetadata({
+  title: "Contact Us",
   description:
     "Reach out to PrintWibe for order help, custom printing questions, or bulk order inquiries across India.",
-};
+  path: "/contact",
+});
 
 export default async function ContactPage() {
   const db = await getDatabase();

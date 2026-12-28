@@ -23,6 +23,21 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000" },
 ]
 
+/** Pages and data that must never appear in search results. */
+const privatePaths = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+  "/cart",
+  "/checkout/:path*",
+  "/order-success",
+  "/profile/:path*",
+  "/products/:slug/customize",
+  "/v1/:path*",
+  "/api/:path*",
+]
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
@@ -32,6 +47,10 @@ const nextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      ...privatePaths.map((source) => ({
+        source,
+        headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+      })),
       {
         // API routes are left out because the invoice sends its own, stricter policy.
         source: "/((?!api/).*)",

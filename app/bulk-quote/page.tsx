@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { getDatabase } from "@/lib/mongodb";
 import { mergePublicSettings } from "@/lib/storefront";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
@@ -7,11 +8,12 @@ import type { StorefrontCategory } from "@/components/storefront/types";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Request a Bulk Quote — PrintWibe",
+export const metadata: Metadata = pageMetadata({
+  title: "Request a Bulk Quote",
   description:
     "Get custom pricing for corporate orders, team apparel, event merchandise, and personalized gifts shipped across India.",
-};
+  path: "/bulk-quote",
+});
 
 interface BulkQuotePageProps {
   searchParams: Promise<{ product?: string; category?: string }>;
