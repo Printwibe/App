@@ -21,12 +21,13 @@ export function FaqAccordion({ items }: FaqAccordionProps) {
         <AccordionItem
           key={`${idx}-${item.question}`}
           value={`faq-${idx}`}
-          className="overflow-hidden rounded-xl border border-[#e2e8f0] bg-white px-5"
+          className="overflow-hidden rounded-xl border border-[#e2e8f0] bg-white px-5 [&>[role=region][data-state=closed]]:hidden"
         >
           <AccordionTrigger className="py-4 text-left text-[15px] font-semibold text-[#0f2744] hover:no-underline hover:text-[#0369a1]">
             {item.question}
           </AccordionTrigger>
-          <AccordionContent className="pb-4 text-sm leading-relaxed text-[#475569]">
+          {/* Always in the HTML, so that search engines can read closed answers too. */}
+          <AccordionContent forceMount className="pb-4 text-sm leading-relaxed text-[#475569]">
             {item.answer}
           </AccordionContent>
         </AccordionItem>
