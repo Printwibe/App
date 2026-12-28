@@ -11,7 +11,7 @@ const SHARE_IMAGE = {
 
 /** The public address of the site, without a slash at the end. */
 export function getSiteUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://printwibe.in").replace(/\/+$/, "");
+  return (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://www.printwibe.com").replace(/\/+$/, "");
 }
 
 /** Turns "/path" into a full address. Full addresses are returned as they are. */

@@ -99,7 +99,7 @@ export default function AdminLoginPage() {
                 name="email"
                 value={formData.email}
                 onChange={handleChange}
-                placeholder="owner@printwibe.in"
+                placeholder="owner@printwibe.com"
                 className="w-full px-3.5 py-2 border border-[#e2e8f0] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#009fe3]/30 focus:border-[#009fe3] bg-[#f8fafc] text-[#0f172a]"
                 required
               />

@@ -56,6 +56,16 @@ describe("SEO", () => {
     return { db, _id };
   }
 
+  it("uses the real shop address when none is configured", async () => {
+    const { getSiteUrl } = await import("@/lib/seo");
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    try {
+      assert.equal(getSiteUrl(), "https://www.printwibe.com");
+    } finally {
+      process.env.NEXT_PUBLIC_APP_URL = `${SITE}/`;
+    }
+  });
+
   it("gives category and numbered pages their own address, without tracking parameters", async () => {
     await addMugCategory();
     const first = await catalogMetadata({ category: "mugs", utm_source: "insta" });
