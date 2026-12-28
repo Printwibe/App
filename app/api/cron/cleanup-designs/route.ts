@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { customerFolder, deleteBlob, getArtworkUrls, isOwnUpload } from "@/lib/artwork-url";
+import { secretsMatch } from "@/lib/secure-compare";
 import type { CartItem, Order } from "@/lib/types";
 
 type CleanupOrder = Pick<Order, "_id" | "userId" | "orderStatus" | "createdAt" | "manualPaymentDetails"> & {
@@ -23,7 +24,7 @@ function isAuthorizedCronRequest(request: NextRequest): boolean {
   }
 
   const providedSecret = authHeader.slice("Bearer ".length).trim();
-  return providedSecret === expectedSecret;
+  return secretsMatch(providedSecret, expectedSecret);
 }
 
 /**
