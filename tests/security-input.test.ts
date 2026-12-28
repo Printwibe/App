@@ -1,8 +1,8 @@
 import { describe, it, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
-import type { Db } from "mongodb";
-import { startTestDb, clearTestDb, stopTestDb } from "./helpers";
+import { ObjectId, type Db } from "mongodb";
+import { startTestDb, clearTestDb, stopTestDb, createTestAdminToken } from "./helpers";
 
 let db: Db;
 
@@ -71,5 +71,76 @@ describe("Input security", () => {
     ]) {
       assert.equal(await svg(good), null, good);
     }
+  });
+
+  it("rejects wrong types, extra fields and huge values on every write route", async () => {
+    const { generateToken } = await import("@/lib/auth");
+    const adminToken = await createTestAdminToken();
+    const userId = new ObjectId();
+    const productId = new ObjectId();
+    await db.collection("users").insertOne({ _id: userId, name: "Asha", email: "a@example.com", role: "user", addresses: [] });
+    await db.collection("carts").insertOne({ userId, items: [{ productId, variant: {}, quantity: 2 }] });
+    const call = async (
+      route: { [method: string]: unknown },
+      method: string,
+      body: unknown,
+      id = String(userId)
+    ) => {
+      const handler = route[method] as (r: NextRequest, c: unknown) => Promise<Response>;
+      const request = new NextRequest("http://localhost:3000/api/x", {
+        method,
+        headers: { cookie: `auth-token=${generateToken(String(userId), "user")}; admin-token=${adminToken}` },
+        body: JSON.stringify(body),
+      });
+      return (await handler(request, { params: Promise.resolve({ id }) })).status;
+    };
+    const load = () => db.collection("users").findOne({ _id: userId });
+
+    const profile = await import("@/app/api/user/profile/route");
+    for (const bad of [{ name: { $gt: "" } }, { name: "x".repeat(200) }, { phone: "<b>" }, { dob: "soon" }]) {
+      assert.equal(await call(profile, "PUT", bad), 400, JSON.stringify(bad));
+    }
+    assert.equal(await call(profile, "PUT", { name: "Asha K", phone: "", dob: "1990-05-01", role: "admin" }), 200);
+    assert.equal((await load())?.role, "user");
+    assert.ok((await load())?.dob instanceof Date);
+    assert.equal(await call(profile, "PUT", { dob: "" }), 200);
+    assert.equal((await load())?.dob, null);
+
+    const addresses = await import("@/app/api/user/addresses/route");
+    const good = { house: "1", street: "Main", city: "Pune", state: "MH", postalCode: "411001" };
+    assert.equal(await call(addresses, "POST", { ...good, postalCode: "1" }), 400);
+    assert.equal(await call(addresses, "POST", { ...good, street: ["a"] }), 400);
+    assert.equal(await call(addresses, "POST", good), 200);
+
+    const cart = await import("@/app/api/cart/route");
+    for (const bad of [
+      { itemIndex: 0, quantity: "5" },
+      { itemIndex: 0, quantity: 1.5 },
+      { itemIndex: 0, quantity: 1e9 },
+      { itemIndex: "0.price", quantity: 1 },
+      { itemIndex: 1e6, quantity: 1 },
+    ]) {
+      assert.equal(await call(cart, "PUT", bad), 400, JSON.stringify(bad));
+    }
+    await call(cart, "PUT", { itemIndex: 900, quantity: 1 });
+    const items = () => db.collection("carts").findOne({ userId }).then((c) => c?.items);
+    assert.equal((await items()).length, 1);
+    await call(cart, "PUT", { itemIndex: 0, quantity: 3 });
+    assert.equal((await items())[0].quantity, 3);
+    await call(cart, "PUT", { itemIndex: 0, quantity: 0 });
+    assert.equal((await items()).length, 0);
+    assert.equal(await call(cart, "POST", { productId: { $gt: "" }, quantity: 1 }), 400);
+
+    const bulk = await import("@/app/api/bulk-quotes/route");
+    const quote = { name: "Asha", phone: "9876543210", quantity: 100 };
+    for (const designFileUrl of ["javascript:alert(1)", "https://evil.example/bulk-quotes/a.pdf"]) {
+      assert.equal(await call(bulk, "POST", { ...quote, designFileUrl }), 400, designFileUrl);
+    }
+    assert.equal(await call(bulk, "POST", quote), 201);
+
+    const adminUsers = await import("@/app/api/v1/admin/users/[id]/route");
+    assert.equal(await call(adminUsers, "PUT", { email: "x@example.com" }), 400);
+    assert.equal(await call(adminUsers, "PUT", { status: "inactive" }, "not-an-id"), 400);
+    assert.equal(await call(adminUsers, "PUT", { status: "inactive" }), 200);
   });
 });

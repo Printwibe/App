@@ -1,6 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getDatabase } from "@/lib/mongodb"
 import { requireAdmin } from "@/lib/admin-auth"
+import { validateRequestBody } from "@/lib/validate"
+import { adminUpdateUserSchema } from "@/lib/validations"
 import type { User } from "@/lib/types"
 import { ObjectId } from "mongodb"
 
@@ -53,15 +55,12 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     const { id } = await params
-    const body = await request.json()
-
-    // Don't allow password update through this endpoint
-    const { password, tokenVersion, emailVerified, ...updateData } = body
-
-    // Validate status if provided
-    if (updateData.status && !["active", "inactive"].includes(updateData.status)) {
-      return NextResponse.json({ error: "Invalid status value" }, { status: 400 })
+    if (!ObjectId.isValid(id)) {
+      return NextResponse.json({ error: "Invalid user ID" }, { status: 400 })
     }
+    const validation = await validateRequestBody(adminUpdateUserSchema, request)
+    if (!validation.success) return validation.error
+    const updateData = validation.data
 
     const db = await getDatabase()
     const result = await db.collection<User>("users").updateOne(

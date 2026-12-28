@@ -8,7 +8,8 @@ import {
   resolveItemCustomization,
 } from "@/lib/customization";
 import { hasForeignArtwork } from "@/lib/artwork-url";
-import { customizationDataSchema } from "@/lib/validations";
+import { validateData, validateRequestBody } from "@/lib/validate";
+import { addToCartSchema, MAX_CART_ITEMS, updateCartSchema } from "@/lib/validations";
 import { resolveCategoryForProduct, resolveCustomizationMode } from "@/lib/products";
 import type { Cart, CartItem, Product } from "@/lib/types";
 import { ObjectId } from "mongodb";
@@ -72,15 +73,7 @@ export async function POST(request: NextRequest) {
     const userId = user._id;
 
     const body = await request.json();
-    const {
-      productId,
-      variant,
-      quantity,
-      isCustomized,
-      buyPlain,
-    } = body;
-
-    if (containsDataUrl(body.customizationData)) {
+    if (containsDataUrl(body?.customizationData)) {
       return NextResponse.json(
         {
           error:
@@ -90,26 +83,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const parsed = customizationDataSchema.optional().safeParse(body.customizationData ?? undefined);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid customization details" }, { status: 400 });
-    }
+    const validation = validateData(addToCartSchema, body);
+    if (!validation.success) return validation.error;
+    const { productId, variant, quantity: qty, isCustomized, buyPlain } = validation.data;
+    const customizationData = validation.data.customizationData ?? undefined;
 
-    if (hasForeignArtwork(parsed.data, userId)) {
-      return NextResponse.json({ error: "Please upload your design again. This file does not belong to your account." }, { status: 400 });
+    if (hasForeignArtwork(customizationData, userId)) {
+      return NextResponse.json(
+        { error: "Please upload your design again. This file does not belong to your account." },
+        { status: 400 }
+      );
     }
-
-    if (!productId || !ObjectId.isValid(String(productId))) {
-      return NextResponse.json({ error: "Invalid product ID" }, { status: 400 });
-    }
-
-    const qty = Math.max(1, Number.isFinite(Number(quantity)) ? Math.floor(Number(quantity)) : 1);
 
     const db = await getDatabase();
     const cartsCollection = db.collection<Cart>("carts");
     const productsCollection = db.collection<Product>("products");
 
-    const productObjectId = new ObjectId(String(productId));
+    const productObjectId = new ObjectId(productId);
 
     // Fetch product details to include in cart item and compute authoritative pricing
     const product = await productsCollection.findOne({ _id: productObjectId });
@@ -134,7 +124,7 @@ export async function POST(request: NextRequest) {
     const customization = resolveItemCustomization(resolvedMode, {
       isCustomized: isCustomized === true,
       buyPlain: buyPlain === true,
-      customizationData: parsed.data,
+      customizationData,
     });
     const effectiveIsCustomized = customization.isCustomized;
     const computedUnitPrice = getEffectiveUnitPrice(product.basePrice, matchedVariant);
@@ -162,6 +152,9 @@ export async function POST(request: NextRequest) {
     };
 
     const existingCart = await cartsCollection.findOne({ userId });
+    if (existingCart && existingCart.items.length >= MAX_CART_ITEMS) {
+      return NextResponse.json({ error: "Your cart is full" }, { status: 400 });
+    }
 
     if (existingCart) {
       const existingItemIndex = existingCart.items.findIndex((item) => {
@@ -216,14 +209,17 @@ export async function PUT(request: NextRequest) {
     }
     const userId = user._id;
 
-    const body = await request.json();
-    const { itemIndex, quantity } = body;
+    const validation = await validateRequestBody(updateCartSchema, request);
+    if (!validation.success) return validation.error;
+    const { itemIndex, quantity } = validation.data;
+    // Matching an existing item keeps MongoDB from filling the list with empty entries.
+    const itemFilter = { userId, [`items.${itemIndex}`]: { $exists: true } };
 
     const db = await getDatabase();
 
     if (quantity <= 0) {
       await db.collection<Cart>("carts").updateOne(
-        { userId },
+        itemFilter,
         {
           $unset: { [`items.${itemIndex}`]: 1 },
           $set: { updatedAt: new Date() },
@@ -237,7 +233,7 @@ export async function PUT(request: NextRequest) {
         );
     } else {
       await db.collection<Cart>("carts").updateOne(
-        { userId },
+        itemFilter,
         {
           $set: {
             [`items.${itemIndex}.quantity`]: quantity,

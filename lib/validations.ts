@@ -5,7 +5,7 @@ export const registerSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(100),
   email: z.string().email("Invalid email address"),
   password: z.string().min(8, "Password must be at least 8 characters").max(100),
-  phone: z.string().optional(),
+  phone: z.string().trim().max(20, "Phone number is too long").optional(),
 })
 
 export const loginSchema = z.object({
@@ -27,16 +27,41 @@ export const resetPasswordSchema = z.object({
   password: z.string().min(8, "Password must be at least 8 characters").max(100),
 })
 
+// Profile Schema. Fields that are left out stay unchanged.
+const phoneSchema = z
+  .string()
+  .trim()
+  .regex(/^[+\d\s()-]{0,20}$/, "Please enter a valid phone number")
+
+export const updateProfileSchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(100).optional(),
+  phone: phoneSchema.nullable().optional(),
+  dob: z
+    .union([z.literal(""), z.null(), z.coerce.date().min(new Date("1900-01-01")).max(new Date())], {
+      error: "Please enter a valid date of birth",
+    })
+    .optional(),
+})
+
 // Address Schema
+const addressLine = (message: string) => z.string().trim().min(1, message).max(200)
+
 export const addressSchema = z.object({
-  type: z.enum(["home", "work", "other"]),
-  house: z.string().min(1, "House/Flat number is required"),
-  street: z.string().min(1, "Street is required"),
-  city: z.string().min(1, "City is required"),
-  state: z.string().min(1, "State is required"),
-  postalCode: z.string().min(1, "Postal code is required"),
-  country: z.string().min(1, "Country is required"),
-  isDefault: z.boolean().optional(),
+  type: z.enum(["home", "work", "other"]).default("home"),
+  house: addressLine("House/Flat number is required"),
+  street: addressLine("Street is required"),
+  city: addressLine("City is required"),
+  state: addressLine("State is required"),
+  postalCode: z.string().trim().regex(/^\d{6}$/, "Please enter a valid 6-digit PIN code"),
+  country: z.string().trim().max(60).default("India"),
+  isDefault: z.boolean().default(false),
+})
+
+// The only customer fields an admin may change.
+export const adminUpdateUserSchema = z.strictObject({
+  status: z.enum(["active", "inactive"]).optional(),
+  name: z.string().trim().min(1).max(100).optional(),
+  phone: phoneSchema.optional(),
 })
 
 // Category Schemas
@@ -185,51 +210,31 @@ export const customizationDataSchema = z.object({
 })
 
 // Cart Schemas
+export const MAX_CART_ITEMS = 50
+const variantText = z.string().max(100).nullish()
+
 export const addToCartSchema = z.object({
-  productId: z.string().min(1, "Product ID is required"),
-  variant: z.object({
-    size: z.string(),
-    color: z.string(),
-  }),
-  quantity: z.number().int().positive("Quantity must be positive"),
-  isCustomized: z.boolean().optional(),
-  customDesignId: z.string().optional(),
-  unitPrice: z.number().positive("Unit price must be positive"),
-  customizationFee: z.number().min(0).optional(),
+  productId: z.string().regex(/^[a-f\d]{24}$/i, "Invalid product ID"),
+  variant: z
+    .object({
+      size: variantText,
+      color: variantText,
+      sku: variantText,
+      attributes: z.record(z.string().max(100), z.string().max(200)).nullish(),
+    })
+    .nullish(),
+  quantity: z.coerce.number().int().min(1).max(1000).default(1),
+  isCustomized: z.boolean().nullish(),
+  buyPlain: z.boolean().nullish(),
+  customizationData: customizationDataSchema.nullish(),
 })
 
 export const updateCartSchema = z.object({
-  productId: z.string().min(1),
-  variant: z.object({
-    size: z.string(),
-    color: z.string(),
-  }),
-  quantity: z.number().int().positive(),
-})
-
-export const removeFromCartSchema = z.object({
-  productId: z.string().min(1),
-  variant: z.object({
-    size: z.string(),
-    color: z.string(),
-  }),
+  itemIndex: z.number().int().min(0).max(1000),
+  quantity: z.number().int().min(0).max(1000, "You can order at most 1000 pieces. Please ask for a bulk quote."),
 })
 
 // Order Schemas
-export const createOrderSchema = z.object({
-  paymentMethod: z.enum(["razorpay", "cod"]),
-  shippingInfo: z.object({
-    house: z.string().min(1),
-    street: z.string().min(1),
-    city: z.string().min(1),
-    state: z.string().min(1),
-    postalCode: z.string().min(1),
-    country: z.string().min(1),
-  }),
-  razorpayPaymentId: z.string().optional(),
-  razorpayOrderId: z.string().optional(),
-})
-
 export const updateOrderStatusSchema = z.object({
   status: z.enum(["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"]),
 })
@@ -272,7 +277,7 @@ export const createBulkInquirySchema = z.object({
   designFileUrl: z
     .string()
     .trim()
-    .url("Invalid attachment URL")
+    .max(2000)
     .optional()
     .or(z.literal("")),
   designFileName: z.string().trim().max(255).optional().or(z.literal("")),
@@ -316,8 +321,6 @@ export type CreateProductInput = z.infer<typeof createProductSchema>
 export type UpdateProductInput = z.infer<typeof updateProductSchema>
 export type AddToCartInput = z.infer<typeof addToCartSchema>
 export type UpdateCartInput = z.infer<typeof updateCartSchema>
-export type RemoveFromCartInput = z.infer<typeof removeFromCartSchema>
-export type CreateOrderInput = z.infer<typeof createOrderSchema>
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>
 export type ContactInput = z.infer<typeof contactSchema>
 export type CreateRazorpayOrderInput = z.infer<typeof createRazorpayOrderSchema>

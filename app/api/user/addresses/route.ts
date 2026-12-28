@@ -1,7 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getDatabase } from "@/lib/mongodb"
 import { getRequestUser } from "@/lib/auth"
+import { validateRequestBody } from "@/lib/validate"
+import { addressSchema } from "@/lib/validations"
 import { ObjectId } from "mongodb"
+
+const MAX_ADDRESSES = 20
 
 export async function GET(request: NextRequest) {
   try {
@@ -26,21 +30,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const body = await request.json()
-    const { type, house, street, city, state, postalCode, country, isDefault } = body
-
-    const addressId = new ObjectId()
-    const newAddress = {
-      _id: addressId,
-      type,
-      house,
-      street,
-      city,
-      state,
-      postalCode,
-      country: country || "India",
-      isDefault: Boolean(isDefault),
+    const validation = await validateRequestBody(addressSchema, request)
+    if (!validation.success) return validation.error
+    if ((user.addresses?.length ?? 0) >= MAX_ADDRESSES) {
+      return NextResponse.json(
+        { error: `You can save at most ${MAX_ADDRESSES} addresses` },
+        { status: 400 },
+      )
     }
+
+    const newAddress = { _id: new ObjectId(), ...validation.data }
 
     // If setting as default, unset other defaults first
     if (newAddress.isDefault) {

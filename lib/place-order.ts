@@ -17,6 +17,7 @@ import { ensureIndexes } from "@/lib/indexes";
 import { Notifications } from "@/lib/models/notifications";
 import { getPaymentSettings } from "@/lib/models/payment-settings";
 import type { Address, Cart, Order, User } from "@/lib/types";
+import { addressSchema } from "@/lib/validations";
 
 /** Everything the server decided about an order before it is placed. */
 type OrderDraft = Pick<
@@ -54,24 +55,13 @@ const CLAIM_TIMEOUT_MS = 2 * 60 * 1000;
 const sessions = (db: Db) => db.collection<CheckoutSession>("checkoutSessions");
 
 function parseShippingAddress(raw: unknown): Address {
-  const input = (raw ?? {}) as Record<string, unknown>;
-  const text = (key: string) => {
-    const value = input[key];
-    if (typeof value !== "string" || !value.trim() || value.length > 200) {
-      throw new CheckoutError("Please provide a complete shipping address.");
-    }
-    return value.trim();
-  };
-  return {
-    type: input.type === "work" || input.type === "other" ? input.type : "home",
-    house: text("house"),
-    street: text("street"),
-    city: text("city"),
-    state: text("state"),
-    postalCode: text("postalCode"),
-    country: "India",
-    isDefault: input.isDefault === true,
-  };
+  const parsed = addressSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new CheckoutError(
+      `Please provide a complete shipping address. ${parsed.error.issues[0]?.message ?? ""}`.trim()
+    );
+  }
+  return parsed.data;
 }
 
 /** Prices the customer's saved cart. Nothing in the result comes from the request except the address. */

@@ -1,6 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getDatabase } from "@/lib/mongodb"
 import { getRequestUser } from "@/lib/auth"
+import { validateRequestBody } from "@/lib/validate"
+import { updateProfileSchema } from "@/lib/validations"
 
 export async function GET(request: NextRequest) {
   try {
@@ -26,19 +28,15 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const body = await request.json()
-    const updateFields: Record<string, unknown> = {
-      updatedAt: new Date(),
-    }
+    const validation = await validateRequestBody(updateProfileSchema, request)
+    if (!validation.success) return validation.error
 
-    if (body.name !== undefined) {
-      updateFields.name = body.name
-    }
-    if (body.phone !== undefined) {
-      updateFields.phone = body.phone
-    }
-    if (body.dob !== undefined) {
-      updateFields.dob = body.dob ? new Date(body.dob) : null
+    const { name, phone, dob } = validation.data
+    const updateFields = {
+      ...(name !== undefined && { name }),
+      ...(phone !== undefined && { phone }),
+      ...(dob !== undefined && { dob: dob || null }),
+      updatedAt: new Date(),
     }
 
     await db.collection("users").updateOne(

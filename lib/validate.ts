@@ -16,7 +16,7 @@ export function validateData<T>(schema: ZodType<T>, data: unknown): { success: t
         success: false,
         error: NextResponse.json(
           {
-            error: "Validation failed",
+            error: formattedErrors[0]?.message ?? "Validation failed",
             details: formattedErrors,
           },
           { status: 400 }

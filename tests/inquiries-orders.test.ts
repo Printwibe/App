@@ -184,7 +184,7 @@ describe("Bulk Quotes, Admin Inquiries & Legacy Orders (ticket #23)", () => {
             categoryName: "T-Shirts & Hoodies",
             quantity: 75,
             neededBy: "2027-01-20",
-            designFileUrl: "https://blob.example.test/bulk/logo.pdf",
+            designFileUrl: "https://test.public.blob.vercel-storage.com/bulk-quotes/logo.pdf",
             designFileName: "logo.pdf",
             notes: "Mix of M, L, XL in Navy.",
           }),
@@ -203,7 +203,7 @@ describe("Bulk Quotes, Admin Inquiries & Legacy Orders (ticket #23)", () => {
         .findOne({ _id: new ObjectId(body.inquiryId) });
       assert.ok(saved);
       assert.equal(saved.companyName, "Acme India");
-      assert.equal(saved.designFileUrl, "https://blob.example.test/bulk/logo.pdf");
+      assert.equal(saved.designFileUrl, "https://test.public.blob.vercel-storage.com/bulk-quotes/logo.pdf");
 
       const notif = await db
         .collection("notifications")
