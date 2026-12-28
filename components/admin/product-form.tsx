@@ -607,7 +607,9 @@ export function ProductForm({ product }: ProductFormProps) {
                 browse files
               </button>
             </p>
-            <p className="mt-1 text-xs text-[#64748b]">PNG, JPG, or WEBP up to 5MB each</p>
+            <p className="mt-1 text-xs text-[#64748b]">
+              Recommended: 1200 × 1200 px (1:1 square) · PNG, JPG, or WEBP up to 5MB each
+            </p>
             {uploading && (
               <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#0369a1]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -626,7 +628,7 @@ export function ProductForm({ product }: ProductFormProps) {
                   addImageUrl();
                 }
               }}
-              placeholder="Or paste an image URL (e.g. https://...)"
+              placeholder="Or paste an image URL (1200 × 1200 px recommended)"
               className="border-[#e2e8f0] bg-white text-xs h-9"
             />
             <Button

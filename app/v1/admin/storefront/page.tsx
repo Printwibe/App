@@ -456,8 +456,9 @@ export default function AdminStorefrontPage() {
                   </button>
                 </div>
               ) : (
-                <div className="h-28 w-44 rounded-lg border border-dashed border-[#cbd5e1] bg-[#f8fafc] flex items-center justify-center text-xs text-[#64748b] shrink-0">
-                  No custom image
+                <div className="h-28 w-44 rounded-lg border border-dashed border-[#cbd5e1] bg-[#f8fafc] flex flex-col items-center justify-center gap-0.5 text-center text-xs text-[#64748b] shrink-0">
+                  <span>No custom image</span>
+                  <span className="text-[10px] text-[#94a3b8]">1800 × 900 px (2:1)</span>
                 </div>
               )}
 
@@ -479,11 +480,11 @@ export default function AdminStorefrontPage() {
                     />
                   </label>
                   <span className="text-xs text-[#64748b]">
-                    PNG, JPG or WEBP · max 5MB
+                    Recommended: 1800 × 900 px (2:1) · PNG, JPG or WEBP · max 5MB
                   </span>
                 </div>
                 <Input
-                  placeholder="Or paste an image URL"
+                  placeholder="Or paste an image URL (1800 × 900 px recommended)"
                   className="border-[#e2e8f0] text-xs"
                   value={hero.imageUrl || ""}
                   onChange={(e) =>

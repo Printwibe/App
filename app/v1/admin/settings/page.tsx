@@ -451,7 +451,7 @@ function AdminSettingsInner() {
                   </div>
                 </div>
                 <p className="mt-1 text-[11px] text-[#64748b]">
-                  PNG, JPG, or WEBP (max 5 MB). Uses the default PrintWibe emblem when empty.
+                  Recommended: 512 × 512 px (1:1 square, transparent PNG) · PNG, JPG, or WEBP (max 5 MB). Uses the default PrintWibe emblem when empty.
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
