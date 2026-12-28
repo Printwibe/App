@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { reportError } from "@/lib/alerts";
 import { getRequestUser } from "@/lib/auth";
 import { CheckoutError } from "@/lib/checkout";
 import { getPaymentSettings } from "@/lib/models/payment-settings";
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof CheckoutError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error("Razorpay order error:", error);
+    await reportError(error, "POST /api/payments/razorpay");
     return NextResponse.json({ error: "Payment initialization failed" }, { status: 500 });
   }
 }

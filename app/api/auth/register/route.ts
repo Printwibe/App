@@ -4,6 +4,7 @@ import { hashPassword } from "@/lib/auth"
 import type { User } from "@/lib/types"
 import { validateRequestBody } from "@/lib/validate"
 import { registerSchema } from "@/lib/validations"
+import { isDuplicate } from "@/lib/indexes"
 import { getIdentifier, limitRequest } from "@/lib/rate-limit"
 
 export async function POST(request: NextRequest) {
@@ -57,6 +58,10 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     )
   } catch (error) {
+    // Two sign-ups with the same email arrived together.
+    if (isDuplicate(error, "email")) {
+      return NextResponse.json({ error: "User with this email already exists" }, { status: 400 })
+    }
     console.error("Registration error:", error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }

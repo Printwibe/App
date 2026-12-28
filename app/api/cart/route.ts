@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
+import { ensureIndexes, isDuplicate } from "@/lib/indexes";
 import { getRequestUser } from "@/lib/auth";
 import {
   containsDataUrl,
@@ -184,11 +185,20 @@ export async function POST(request: NextRequest) {
         );
       }
     } else {
-      await cartsCollection.insertOne({
-        userId,
-        items: [newItem],
-        updatedAt: new Date(),
-      });
+      await ensureIndexes(db);
+      const createCart = () =>
+        cartsCollection.updateOne(
+          { userId },
+          { $push: { items: newItem }, $set: { updatedAt: new Date() } },
+          { upsert: true }
+        );
+      try {
+        await createCart();
+      } catch (error) {
+        // Another request made the cart first, so this now adds to that one.
+        if (!isDuplicate(error, "userId")) throw error;
+        await createCart();
+      }
     }
 
     return NextResponse.json({ message: "Item added to cart", success: true });

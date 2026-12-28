@@ -86,6 +86,15 @@ A full-stack e-commerce platform for custom printed merchandise built with Next.
   - Protected by `Authorization: Bearer <CRON_SECRET>`
   - Cleans up expired Vercel Blob design files for orders with `orderStatus: "delivered"` (>180 days) and `orderStatus: "cancelled"` (>90 days)
 
+### Database Rules
+
+- `lib/indexes.ts` lists the unique rules (one account per email, one product per link, and so on) and the indexes. The app creates them by itself the first time it needs them.
+- MongoDB refuses a unique rule while duplicate records exist. Check before you deploy (it reads only and changes nothing):
+
+  ```bash
+  npm run db:check
+  ```
+
 ---
 
 ## Deployment

@@ -2,11 +2,10 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { MapPin, Phone, Mail, Clock, MessageCircle, ArrowRight } from "lucide-react";
-import { getDatabase } from "@/lib/mongodb";
-import { buildWhatsAppHref, mergePublicSettings } from "@/lib/storefront";
+import { buildWhatsAppHref } from "@/lib/storefront";
+import { loadStorefront } from "@/lib/storefront-data";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { ContactForm } from "@/components/contact/contact-form";
-import type { StorefrontCategory } from "@/components/storefront/types";
 
 export const dynamic = "force-dynamic";
 
@@ -18,29 +17,7 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default async function ContactPage() {
-  const db = await getDatabase();
-  const [rawSettings, rawCategories] = await Promise.all([
-    db.collection("settings").findOne({}),
-    db
-      .collection("categories")
-      .find({ isActive: true })
-      .sort({ sortOrder: 1, name: 1 })
-      .toArray(),
-  ]);
-
-  const settings = mergePublicSettings(rawSettings);
-  const categories: StorefrontCategory[] = rawCategories.map((c) => ({
-    _id: c._id?.toString(),
-    name: String(c.name || ""),
-    slug: String(c.slug || ""),
-    description: typeof c.description === "string" ? c.description : "",
-    imageUrl: typeof c.imageUrl === "string" ? c.imageUrl : "",
-    customizationMode: c.customizationMode || "upload_notes",
-    attributes: Array.isArray(c.attributes) ? c.attributes : [],
-    sortOrder: typeof c.sortOrder === "number" ? c.sortOrder : 0,
-    isFeatured: Boolean(c.isFeatured),
-    isActive: Boolean(c.isActive),
-  }));
+  const { settings, categories } = await loadStorefront();
 
   const addressParts = [
     settings.address,

@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDatabase } from "@/lib/mongodb";
+import { ensureIndexes, isDuplicate } from "@/lib/indexes";
 import { containsText, getPaging } from "@/lib/search";
 import { requireAdmin } from "@/lib/admin-auth";
 import { createProductSchema } from "@/lib/validations";
@@ -227,6 +228,7 @@ export async function POST(request: NextRequest) {
       updatedAt: now,
     };
 
+    await ensureIndexes(db);
     const result = await productsCollection.insertOne(newProduct);
     const createdProduct = { ...newProduct, _id: result.insertedId };
 
@@ -240,6 +242,12 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    if (isDuplicate(error, "slug")) {
+      return NextResponse.json(
+        { error: "A product with this URL slug already exists. Please try again." },
+        { status: 409 }
+      );
+    }
     console.error("Admin product create error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
+import { ensureIndexes, isDuplicate } from "@/lib/indexes";
 import { requireAdmin } from "@/lib/admin-auth";
 import type { PromoCode } from "@/lib/types";
 
@@ -85,6 +86,7 @@ export async function POST(request: NextRequest) {
       updatedAt: new Date(),
     };
 
+    await ensureIndexes(db);
     const result = await db
       .collection<PromoCode>("promoCodes")
       .insertOne(newPromoCode);
@@ -94,6 +96,9 @@ export async function POST(request: NextRequest) {
       id: result.insertedId,
     });
   } catch (error) {
+    if (isDuplicate(error, "code")) {
+      return NextResponse.json({ error: "Promo code already exists" }, { status: 400 });
+    }
     console.error("Promo code creation error:", error);
     return NextResponse.json(
       { error: "Internal server error" },

@@ -1,9 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
+import { ensureIndexes, isDuplicate } from "@/lib/indexes";
 import { requireAdmin } from "@/lib/admin-auth";
 import { createCategorySchema } from "@/lib/validations";
 import {
-  countProductsInCategory,
+  countProductsByCategory,
   generateUniqueCategorySlug,
   normalizeCategoryAttributes,
   normalizePreviewTemplates,
@@ -23,12 +24,11 @@ export async function GET(request: NextRequest) {
       .sort({ sortOrder: 1, name: 1 })
       .toArray();
 
-    const withCounts = await Promise.all(
-      categories.map(async (cat) => ({
-        ...cat,
-        productCount: cat._id ? await countProductsInCategory(db, cat._id, cat.slug, false) : 0,
-      }))
-    );
+    const counts = await countProductsByCategory(db, categories, false);
+    const withCounts = categories.map((category) => ({
+      ...category,
+      productCount: counts.get(category.slug) ?? 0,
+    }));
 
     return NextResponse.json({ categories: withCounts });
   } catch (error) {
@@ -87,6 +87,7 @@ export async function POST(request: NextRequest) {
       updatedAt: now,
     };
 
+    await ensureIndexes(db);
     const result = await categoriesCol.insertOne(newCategory);
 
     return NextResponse.json(
@@ -97,6 +98,12 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    if (isDuplicate(error, "slug")) {
+      return NextResponse.json(
+        { error: "A category with this name already exists. Please try again." },
+        { status: 409 }
+      );
+    }
     console.error("Admin category create error:", error);
     return NextResponse.json({ error: "Failed to create category" }, { status: 500 });
   }

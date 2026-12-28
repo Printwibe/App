@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDatabase } from "@/lib/mongodb";
+import { isDuplicate } from "@/lib/indexes";
 import { requireAdmin } from "@/lib/admin-auth";
 import { deleteBlob, isOwnUpload } from "@/lib/artwork-url";
 import { updateProductSchema } from "@/lib/validations";
@@ -219,6 +220,12 @@ async function handleUpdate(
       resolvedCustomizationMode,
     });
   } catch (error) {
+    if (isDuplicate(error, "slug")) {
+      return NextResponse.json(
+        { error: "A product with this URL slug already exists. Please try again." },
+        { status: 409 }
+      );
+    }
     console.error("Admin product update error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

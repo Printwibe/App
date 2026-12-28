@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Eye, EyeOff, Loader2 } from "lucide-react"
-import { useToastContext } from "@/components/toast/toast-provider"
+import { toast } from "sonner"
 import { Separator } from "@/components/ui/separator"
 import { sanitizeNextUrl } from "@/lib/auth-redirect"
 
@@ -23,7 +23,6 @@ export function RegisterForm({
 }: RegisterFormProps) {
   const router = useRouter()
   const safeNext = sanitizeNextUrl(nextUrl)
-  const { addToast } = useToastContext()
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
@@ -52,7 +51,7 @@ export function RegisterForm({
     } catch {
       setError("Failed to sign up with Google")
       setIsGoogleLoading(false)
-      addToast("Failed to sign up with Google", "error")
+      toast.error("Failed to sign up with Google")
     }
   }
 
@@ -63,14 +62,14 @@ export function RegisterForm({
 
     if (formData.password !== formData.confirmPassword) {
       setError("Passwords do not match")
-      addToast("Passwords do not match", "error")
+      toast.error("Passwords do not match")
       setIsLoading(false)
       return
     }
 
     if (formData.password.length < 8) {
       setError("Password must be at least 8 characters")
-      addToast("Password must be at least 8 characters", "error")
+      toast.error("Password must be at least 8 characters")
       setIsLoading(false)
       return
     }
@@ -93,7 +92,7 @@ export function RegisterForm({
         throw new Error(data.error || "Registration failed")
       }
 
-      addToast("Account created successfully! Please login.", "success")
+      toast.success("Account created successfully! Please login.")
       const loginHref =
         safeNext !== "/"
           ? `/login?next=${encodeURIComponent(safeNext)}`
@@ -102,7 +101,7 @@ export function RegisterForm({
     } catch (err) {
       const message = err instanceof Error ? err.message : "Something went wrong"
       setError(message)
-      addToast(message, "error")
+      toast.error(message)
     } finally {
       setIsLoading(false)
     }

@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { reportError } from "@/lib/alerts";
 import { getDatabase } from "@/lib/mongodb";
 import { customerFolder, deleteBlob, getArtworkUrls, isOwnUpload } from "@/lib/artwork-url";
 import { secretsMatch } from "@/lib/secure-compare";
@@ -133,7 +134,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error("Blob cleanup error:", error);
+    await reportError(error, "cron cleanup-designs");
     return NextResponse.json({ error: "Cleanup failed" }, { status: 500 });
   }
 }

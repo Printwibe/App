@@ -103,6 +103,29 @@ export async function countProductsInCategory(
   return db.collection("products").countDocuments(filter);
 }
 
+/** Product counts for many categories with one database query, by category slug. */
+export async function countProductsByCategory(
+  db: Db,
+  categories: Pick<Category, "_id" | "slug">[],
+  onlyActive = false
+): Promise<Map<string, number>> {
+  const groups = await db
+    .collection("products")
+    .aggregate<{ _id: { id?: ObjectId; slug?: string }; count: number }>([
+      { $match: onlyActive ? { isActive: true } : {} },
+      { $group: { _id: { id: "$categoryId", slug: "$category" }, count: { $sum: 1 } } },
+    ])
+    .toArray();
+  return new Map(
+    categories.map(({ _id, slug }) => [
+      slug,
+      groups
+        .filter(({ _id: group }) => group.slug === slug || (_id && group.id?.toString() === _id.toString()))
+        .reduce((total, { count }) => total + count, 0),
+    ])
+  );
+}
+
 /**
  * When attribute definitions are removed from a category template,
  * preserve any existing values stored on products in that category by

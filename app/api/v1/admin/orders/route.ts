@@ -1,8 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { ObjectId } from "mongodb"
 import { getDatabase } from "@/lib/mongodb"
 import { containsText, getPaging } from "@/lib/search"
 import { requireAdmin } from "@/lib/admin-auth"
-import type { Order } from "@/lib/types"
+import type { Order, Product } from "@/lib/types"
 
 /**
  * GET /api/v1/admin/orders
@@ -29,7 +30,6 @@ export async function GET(request: NextRequest) {
     const filter: Record<string, unknown> = {}
 
     if (userId) {
-      const { ObjectId } = await import("mongodb")
       try {
         filter.userId = new ObjectId(userId)
       } catch (error) {
@@ -84,28 +84,21 @@ export async function GET(request: NextRequest) {
       ])
       .toArray()
 
-    // Populate product names and images for each order
-    const { ObjectId } = await import("mongodb")
-    const productsCollection = db.collection("products")
-    
-    for (const order of orders) {
-      if (order.items && Array.isArray(order.items)) {
-        for (const item of order.items) {
-          if (!item.productId || !ObjectId.isValid(String(item.productId))) {
-            item.name = item.name || "Product"
-            continue
-          }
-          const product = await productsCollection.findOne({
-            _id: new ObjectId(String(item.productId)),
-          })
-          if (product) {
-            item.name = product.name || item.name || "Product"
-            item.productImage = product.images?.[0] || null
-          } else {
-            item.name = item.name || "Product"
-          }
-        }
-      }
+    // Add the current product name and image, loading all products at once
+    const items = orders.flatMap((order) => (Array.isArray(order.items) ? order.items : []))
+    const productIds = items
+      .filter((item) => item.productId && ObjectId.isValid(String(item.productId)))
+      .map((item) => new ObjectId(String(item.productId)))
+    const products = await db
+      .collection<Product>("products")
+      .find({ _id: { $in: productIds } })
+      .project<Pick<Product, "name" | "images"> & { _id: ObjectId }>({ name: 1, images: 1 })
+      .toArray()
+    const productsById = new Map(products.map((product) => [product._id.toString(), product]))
+    for (const item of items) {
+      const product = productsById.get(String(item.productId))
+      item.name = product?.name || item.name || "Product"
+      if (product) item.productImage = product.images?.[0] || null
     }
 
     // Calculate stats

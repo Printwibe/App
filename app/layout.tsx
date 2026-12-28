@@ -7,7 +7,6 @@ import {
   Geist_Mono,
 } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
-import { ToastProvider } from "@/components/toast/toast-provider";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as SonnerToaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/components/auth/auth-provider";
@@ -119,7 +118,7 @@ export default function RootLayout({
       </head>
       <body className="font-sans antialiased bg-background text-foreground" suppressHydrationWarning>
         <AuthProvider enabled={isGoogleOAuthConfigured()}>
-          <ToastProvider>{children}</ToastProvider>
+          {children}
         </AuthProvider>
         <Toaster />
         <SonnerToaster theme="light" richColors />

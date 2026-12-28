@@ -2,17 +2,11 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getCurrentUser } from "@/lib/auth";
 import { getDatabase } from "@/lib/mongodb";
-import {
-  buildCategorySummary,
-  resolveCategoryForProduct,
-  resolveCustomizationMode,
-} from "@/lib/products";
-import { mergePublicSettings } from "@/lib/storefront";
+import { resolveCategoryForProduct } from "@/lib/products";
+import { loadStorefront, toStorefrontProduct } from "@/lib/storefront-data";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { CustomizerClient } from "@/components/storefront/customizer-client";
-import type { StorefrontCategory, StorefrontProduct } from "@/components/storefront/types";
-import type { Cart, Category, Product } from "@/lib/types";
-import type { StoreSettings } from "@/app/api/v1/admin/settings/route";
+import type { Cart, Product } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -48,16 +42,8 @@ export default async function CustomizePage({ params, searchParams }: CustomizeP
       ? Number.parseInt(rawEditIndex, 10)
       : null;
 
-  const db = await getDatabase();
-  const [settingsDoc, rawCategories, product] = await Promise.all([
-    db.collection<StoreSettings>("settings").findOne({}),
-    db
-      .collection<Category>("categories")
-      .find({ isActive: true })
-      .sort({ sortOrder: 1, name: 1 })
-      .toArray(),
-    db.collection<Product>("products").findOne({ slug, isActive: true }),
-  ]);
+  const { db, settings, categories } = await loadStorefront();
+  const product = await db.collection<Product>("products").findOne({ slug, isActive: true });
 
   if (!product) {
     notFound();
@@ -81,73 +67,12 @@ export default async function CustomizePage({ params, searchParams }: CustomizeP
     }
   }
 
-  const categoryDoc = await resolveCategoryForProduct(db, {
-    categoryId: product.categoryId,
-    category: product.category,
-  });
-  const resolvedMode = resolveCustomizationMode(product, categoryDoc);
-  const summary = categoryDoc ? buildCategorySummary(categoryDoc) : null;
-
-  const serializedProduct: StorefrontProduct = {
-    _id: product._id?.toString(),
-    name: product.name,
-    slug: product.slug,
-    description: product.description || "",
-    category: product.category,
-    categoryId: product.categoryId?.toString(),
-    basePrice: product.basePrice,
-    compareAtPrice: product.compareAtPrice,
-    customizationPrice: product.customizationPrice ?? 0,
-    customizationModeOverride: product.customizationModeOverride ?? null,
-    resolvedCustomizationMode: resolvedMode,
-    attributes: product.attributes ?? {},
-    customFields: product.customFields ?? [],
-    images: product.images ?? [],
-    variants: (product.variants ?? []).map((v) => ({
-      attributes: v.attributes ?? {},
-      size: v.size ?? "",
-      color: v.color ?? "",
-      priceOverride: v.priceOverride,
-      stock: v.stock ?? 0,
-      sku: v.sku ?? "",
-    })),
-    allowCustomization: resolvedMode !== "none",
-    isFeatured: product.isFeatured,
-    isActive: product.isActive,
-    categorySummary: summary
-      ? {
-          _id: summary._id?.toString(),
-          name: summary.name,
-          slug: summary.slug,
-          customizationMode: summary.customizationMode,
-          customizationOptional: summary.customizationOptional,
-          defaultCustomizationPrice: summary.defaultCustomizationPrice,
-          previewTemplates: summary.previewTemplates ?? [],
-          attributes: summary.attributes ?? [],
-        }
-      : null,
-  };
-
-  const categories: StorefrontCategory[] = rawCategories.map((c) => ({
-    _id: c._id?.toHexString(),
-    name: c.name,
-    slug: c.slug,
-    description: c.description,
-    imageUrl: c.imageUrl,
-    customizationMode: c.customizationMode,
-    customizationOptional: c.customizationOptional,
-    defaultCustomizationPrice: c.defaultCustomizationPrice,
-    previewTemplates: c.previewTemplates ?? [],
-    attributes: c.attributes ?? [],
-    sortOrder: c.sortOrder,
-    isFeatured: c.isFeatured,
-    isActive: c.isActive,
-  }));
+  const category = await resolveCategoryForProduct(db, product);
 
   return (
-    <StorefrontShell settings={mergePublicSettings(settingsDoc)} categories={categories}>
+    <StorefrontShell settings={settings} categories={categories}>
       <CustomizerClient
-        product={serializedProduct}
+        product={toStorefrontProduct(product, category)}
         initialSku={initialSku}
         editItemIndex={parsedEditIndex}
         initialCustomization={initialCustomization}

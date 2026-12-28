@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
-import { getDatabase } from "@/lib/mongodb";
-import { mergePublicSettings } from "@/lib/storefront";
+import { loadStorefront } from "@/lib/storefront-data";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { BulkQuoteClient } from "@/components/storefront/bulk-quote-client";
-import type { StorefrontCategory } from "@/components/storefront/types";
 
 export const dynamic = "force-dynamic";
 
@@ -21,40 +19,13 @@ interface BulkQuotePageProps {
 
 export default async function BulkQuotePage({ searchParams }: BulkQuotePageProps) {
   const params = await searchParams;
-  const db = await getDatabase();
-
-  const [rawSettings, rawCategories, rawProducts] = await Promise.all([
-    db.collection("settings").findOne({}),
-    db
-      .collection("categories")
-      .find({ isActive: true })
-      .sort({ sortOrder: 1, name: 1 })
-      .toArray(),
-    db
-      .collection("products")
-      .find({ isActive: true })
-      .project({ _id: 1, name: 1, slug: 1, category: 1 })
-      .sort({ name: 1 })
-      .toArray(),
-  ]);
-
-  const settings = mergePublicSettings(rawSettings);
-
-  const categories: StorefrontCategory[] = rawCategories.map((c) => ({
-    _id: c._id?.toString(),
-    name: String(c.name || ""),
-    slug: String(c.slug || ""),
-    description: typeof c.description === "string" ? c.description : "",
-    imageUrl: typeof c.imageUrl === "string" ? c.imageUrl : "",
-    customizationMode: c.customizationMode || "upload_notes",
-    customizationOptional: Boolean(c.customizationOptional),
-    defaultCustomizationPrice:
-      typeof c.defaultCustomizationPrice === "number" ? c.defaultCustomizationPrice : 0,
-    attributes: Array.isArray(c.attributes) ? c.attributes : [],
-    sortOrder: typeof c.sortOrder === "number" ? c.sortOrder : 0,
-    isFeatured: Boolean(c.isFeatured),
-    isActive: Boolean(c.isActive),
-  }));
+  const { db, settings, categories } = await loadStorefront();
+  const rawProducts = await db
+    .collection("products")
+    .find({ isActive: true })
+    .project({ _id: 1, name: 1, slug: 1, category: 1 })
+    .sort({ name: 1 })
+    .toArray();
 
   const products = rawProducts.map((p) => ({
     _id: p._id?.toString() || "",

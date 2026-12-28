@@ -1,12 +1,9 @@
 import Link from "next/link";
 import { ArrowLeft, FileText, ShieldCheck, Truck, RotateCcw } from "lucide-react";
-import { getDatabase } from "@/lib/mongodb";
 import { sanitizePageHtml } from "@/lib/sanitize-page";
-import { mergePublicSettings } from "@/lib/storefront";
+import { loadStorefront } from "@/lib/storefront-data";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
-import type { StorefrontCategory } from "@/components/storefront/types";
-import type { Category, LegalPage, LegalPageType } from "@/lib/types";
-import type { StoreSettings } from "@/app/api/v1/admin/settings/route";
+import type { LegalPage, LegalPageType } from "@/lib/types";
 
 const LEGAL_META: Record<
   LegalPageType,
@@ -50,32 +47,8 @@ function renderIcon(type: LegalPageType) {
 }
 
 export async function LegalPageView({ type }: { type: LegalPageType }) {
-  const db = await getDatabase();
-  const [settingsDoc, rawCategories, legalPage] = await Promise.all([
-    db.collection<StoreSettings>("settings").findOne({}),
-    db
-      .collection<Category>("categories")
-      .find({ isActive: true })
-      .sort({ sortOrder: 1, name: 1 })
-      .toArray(),
-    db.collection<LegalPage>("legalPages").findOne({ type, isActive: true }),
-  ]);
-
-  const settings = mergePublicSettings(settingsDoc);
-  const categories: StorefrontCategory[] = rawCategories.map((c) => ({
-    _id: c._id?.toHexString(),
-    name: c.name,
-    slug: c.slug,
-    description: c.description,
-    imageUrl: c.imageUrl,
-    customizationMode: c.customizationMode,
-    customizationOptional: c.customizationOptional,
-    defaultCustomizationPrice: c.defaultCustomizationPrice,
-    attributes: c.attributes ?? [],
-    sortOrder: c.sortOrder,
-    isFeatured: c.isFeatured,
-    isActive: c.isActive,
-  }));
+  const { db, settings, categories } = await loadStorefront();
+  const legalPage = await db.collection<LegalPage>("legalPages").findOne({ type, isActive: true });
 
   const meta = LEGAL_META[type];
   const allLinks = (["terms", "privacy", "shipping", "returns"] as LegalPageType[]).map(

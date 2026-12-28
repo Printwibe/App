@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { mergePublicSettings } from "@/lib/storefront";
-import type { StoreSettings } from "../v1/admin/settings/route";
+import type { StoreSettings } from "@/lib/types";
 
 /**
  * GET /api/settings
