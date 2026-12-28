@@ -10,6 +10,14 @@ function readSource(relPath: string): string {
   return fs.readFileSync(path.resolve(process.cwd(), relPath), "utf8");
 }
 
+/** All source files of one screen, joined together. */
+function readFolder(relPath: string): string {
+  return fs
+    .readdirSync(path.resolve(process.cwd(), relPath))
+    .map((file) => readSource(path.join(relPath, file)))
+    .join("\n");
+}
+
 describe("Ticket #30: Cart shipping parity, PDP badge, customizer edit flow & shell fixes", () => {
   before(async () => {
     await startTestDb();
@@ -98,7 +106,7 @@ describe("Ticket #30: Cart shipping parity, PDP badge, customizer edit flow & sh
     assert.equal(serverTotals.total, 1099);
 
     const cartUi = readSource("components/storefront/cart-client.tsx");
-    const checkoutUi = readSource("components/storefront/checkout-client.tsx");
+    const checkoutUi = readFolder("components/storefront/checkout");
     assert.match(cartUi, /extractShippingConfig/);
     assert.match(checkoutUi, /extractShippingConfig/);
   });
@@ -112,7 +120,7 @@ describe("Ticket #30: Cart shipping parity, PDP badge, customizer edit flow & sh
   });
 
   it("checkout handles Razorpay payment.failed events and renders inline checkout errors", () => {
-    const checkoutUi = readSource("components/storefront/checkout-client.tsx");
+    const checkoutUi = readFolder("components/storefront/checkout");
     assert.match(checkoutUi, /payment\.failed/);
     assert.match(checkoutUi, /checkoutError/);
   });
@@ -125,13 +133,13 @@ describe("Ticket #30: Cart shipping parity, PDP badge, customizer edit flow & sh
     const customizePage = readSource("app/products/[slug]/customize/page.tsx");
     assert.match(customizePage, /initialCustomization/);
 
-    const customizerUi = readSource("components/storefront/customizer-client.tsx");
+    const customizerUi = readFolder("components/storefront/customizer");
     assert.match(customizerUi, /initialCustomization/);
     assert.match(customizerUi, /window\.dispatchEvent\(new Event\("cart-updated"\)\)/);
   });
 
   it("live-preview customizer handles missing back mockup explicitly instead of showing front image", () => {
-    const customizerUi = readSource("components/storefront/customizer-client.tsx");
+    const customizerUi = readFolder("components/storefront/customizer");
     assert.match(customizerUi, /No .*mockup image/i);
     assert.doesNotMatch(
       customizerUi,
