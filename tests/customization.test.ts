@@ -116,18 +116,22 @@ describe("PDP & Hybrid Customization APIs (ticket #21)", () => {
   it("accepts PNG, JPG, JPEG, SVG, and PDF uploads via Vercel Blob and returns metadata", async () => {
     const uploadRoute = await import("@/app/api/upload/route");
     const samples = [
-      { name: "art.png", type: "image/png" },
-      { name: "photo.jpg", type: "image/jpeg" },
-      { name: "photo2.jpeg", type: "image/jpeg" },
-      { name: "vector.svg", type: "image/svg+xml" },
-      { name: "brochure.pdf", type: "application/pdf" },
+      { name: "art.png", type: "image/png", bytes: [0x89, 0x50, 0x4e, 0x47] },
+      { name: "photo.jpg", type: "image/jpeg", bytes: [0xff, 0xd8, 0xff, 0xe0] },
+      { name: "photo2.jpeg", type: "image/jpeg", bytes: [0xff, 0xd8, 0xff, 0xe1] },
+      {
+        name: "vector.svg",
+        type: "image/svg+xml",
+        bytes: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><use xlink:href="#a"/></svg>'),
+      },
+      { name: "brochure.pdf", type: "application/pdf", bytes: Buffer.from("%PDF-1.7") },
     ];
 
     for (const sample of samples) {
       const formData = new FormData();
       formData.append(
         "file",
-        new File([Buffer.from(`mock-${sample.name}`)], sample.name, { type: sample.type })
+        new File([Uint8Array.from(sample.bytes)], sample.name, { type: sample.type })
       );
       formData.append("productId", productId.toHexString());
       formData.append("designType", "front");

@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/admin-auth"
+import { createStorageName, findContentProblem } from "@/lib/file-content"
 import { saveLocalUpload, shouldUseLocalUploadFallback } from "@/lib/local-upload"
 import { put } from "@vercel/blob"
 
@@ -21,9 +22,9 @@ export async function POST(request: NextRequest) {
     }
 
     const formData = await request.formData()
-    const file = formData.get("file") as File
+    const file = formData.get("file")
 
-    if (!file) {
+    if (!(file instanceof File)) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 })
     }
 
@@ -50,11 +51,17 @@ export async function POST(request: NextRequest) {
     }
 
     // Upload to Vercel Blob (or dev-only local disk fallback)
-    const blobPath = `products/${Date.now()}-${file.name}`
+    const contentProblem = await findContentProblem(file, file.type)
+    if (contentProblem) {
+      return NextResponse.json({ error: contentProblem }, { status: 400 })
+    }
+
+    const blobPath = `products/${createStorageName(file.name)}`
     const blob = useLocalFallback
       ? await saveLocalUpload(blobPath, file)
       : await put(blobPath, file, {
           access: "public",
+          contentType: file.type,
           token: process.env.BLOB_READ_WRITE_TOKEN,
         })
 

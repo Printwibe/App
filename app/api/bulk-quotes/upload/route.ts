@@ -5,6 +5,7 @@ import {
   type BlobPutFn,
   validateUploadFile,
 } from "@/lib/customization";
+import { createStorageName, findContentProblem } from "@/lib/file-content";
 import { saveLocalUpload, shouldUseLocalUploadFallback } from "@/lib/local-upload";
 import {
   checkRateLimit,
@@ -50,10 +51,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const timestamp = Date.now();
-    const randomSuffix = Math.random().toString(36).slice(2, 8);
-    const sanitizedFilename = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const blobPath = `bulk-quotes/${timestamp}-${randomSuffix}-${sanitizedFilename}`;
+    const contentProblem = await findContentProblem(
+      file,
+      validation.normalizedMimeType || file.type
+    );
+    if (contentProblem) {
+      return NextResponse.json(
+        { error: contentProblem },
+        { status: 400, headers: rlHeaders }
+      );
+    }
+
+    const blobPath = `bulk-quotes/${createStorageName(file.name)}`;
 
     const overridePut = getBulkUploadBlobHandler();
     const blob = overridePut
