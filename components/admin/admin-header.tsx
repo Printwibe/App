@@ -17,6 +17,7 @@ import { AdminNotifications } from "./admin-notifications";
 
 const sectionTitles: Array<{ match: string; title: string; exact?: boolean }> = [
   { match: "/v1/admin", title: "Overview", exact: true },
+  { match: "/v1/admin/analytics", title: "Analytics" },
   { match: "/v1/admin/categories", title: "Categories" },
   { match: "/v1/admin/products", title: "Products" },
   { match: "/v1/admin/orders", title: "Orders" },

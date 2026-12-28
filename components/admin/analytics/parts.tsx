@@ -47,7 +47,7 @@ export function StatTile({
     <div className="min-w-0 rounded-xl border border-[#e2e8f0] bg-white p-4 sm:p-5">
       <p className="text-sm font-medium text-[#475569]">{label}</p>
       <p className="mt-1.5 truncate text-xl font-bold sm:text-2xl tracking-tight text-[#0f2744]">{value}</p>
-      <p className="mt-1.5 flex items-center gap-1 text-xs text-[#64748b]">
+      <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-xs text-[#64748b]">
         {change === null ? (
           "Nothing to compare yet"
         ) : change === 0 ? (
@@ -64,7 +64,7 @@ export function StatTile({
               )}
               {Math.abs(change)}%
             </span>
-            <span className="truncate">vs previous period</span>
+            <span>vs previous period</span>
           </>
         )}
       </p>
