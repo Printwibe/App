@@ -1,5 +1,6 @@
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { applyTestEnv } from "./helpers";
 
 const PAYLOAD = `"><img src=x onerror=alert(1)>`;
@@ -87,5 +88,12 @@ describe("HTML escaping in invoices and emails", () => {
     assert.match(clean, /<h2>Returns<\/h2><p>Read <a href="https:\/\/a\.example"/);
     assert.match(clean, /<ul><li>One<\/li><\/ul>/);
     assert.doesNotMatch(clean, /script|onerror|onclick|style|iframe|form/i);
+  });
+
+  it("logs never contain full email addresses", async () => {
+    const { maskEmails } = await import("@/lib/logger");
+    assert.equal(maskEmails("550 <priya.nair@example.com> rejected"), "550 <pr***@example.com> rejected");
+    const source = fs.readFileSync("lib/email.ts", "utf8");
+    assert.doesNotMatch(source, /console\.\w+\([^)]*\$\{[^}]*(?:mail|MAIL)/);
   });
 });

@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { logError } from "@/lib/logger";
 import { env } from "./env";
 import { escapeHtmlDeep } from "./html";
 
@@ -190,10 +191,10 @@ export async function sendOrderConfirmationEmail(data: OrderEmailData) {
     };
 
     await transporter.sendMail(mailOptions);
-    console.log(`✓ Order confirmation email sent to ${data.customerEmail}`);
+    console.log(`✓ Order confirmation email sent`);
     return true;
   } catch (error) {
-    console.error("Failed to send customer email:", error);
+    logError(error, { task: "Failed to send customer email" });
     return false;
   }
 }
@@ -342,10 +343,10 @@ export async function sendAdminOrderNotification(data: OrderEmailData) {
     };
 
     await transporter.sendMail(mailOptions);
-    console.log(`✓ Admin notification email sent to ${adminEmail}`);
+    console.log(`✓ Admin notification email sent`);
     return true;
   } catch (error) {
-    console.error("Failed to send admin email:", error);
+    logError(error, { task: "Failed to send admin email" });
     return false;
   }
 }
@@ -448,11 +449,11 @@ export async function sendContactNotificationEmail(data: ContactEmailData) {
 
     await transporter.sendMail(mailOptions);
     console.log(
-      `✓ Contact notification email sent to admin (${env.ADMIN_EMAIL})`,
+      `✓ Contact notification email sent to admin`,
     );
     return true;
   } catch (error) {
-    console.error("Failed to send contact notification email:", error);
+    logError(error, { task: "Failed to send contact notification email" });
     return false;
   }
 }
@@ -570,10 +571,10 @@ export async function sendOrderShippedEmail(data: OrderShippedEmailData) {
     };
 
     await transporter.sendMail(mailOptions);
-    console.log(`✓ Shipping notification email sent to ${data.customerEmail}`);
+    console.log(`✓ Shipping notification email sent`);
     return true;
   } catch (error) {
-    console.error("Failed to send shipping notification email:", error);
+    logError(error, { task: "Failed to send shipping notification email" });
     return false;
   }
 }
@@ -642,10 +643,10 @@ export async function sendPasswordResetEmail(data: PasswordResetEmailData) {
     };
 
     await transporter.sendMail(mailOptions);
-    console.log(`✓ Password reset email sent to ${data.email}`);
+    console.log(`✓ Password reset email sent`);
     return true;
   } catch (error) {
-    console.error("Failed to send password reset email:", error);
+    logError(error, { task: "Failed to send password reset email" });
     return false;
   }
 }
