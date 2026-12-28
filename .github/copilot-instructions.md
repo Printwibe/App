@@ -349,7 +349,7 @@ npm run dev  # http://localhost:3000
 **Creating Test Admin:**
 ```bash
 npx ts-node scripts/seed-admin.ts
-# Creates admin@printwibe.com / admin123456
+# Creates the admin from ADMIN_SEED_EMAIL and ADMIN_SEED_PASSWORD
 ```
 
 **Checking Auth:**
@@ -422,7 +422,7 @@ App/
 **Environment Variables:**
 - `MONGODB_URI` - MongoDB connection string
 - `JWT_SECRET` - User JWT secret
-- `ADMIN_JWT_SECRET` - Admin JWT secret (optional, defaults to hardcoded)
+- `ADMIN_JWT_SECRET` - Admin JWT secret (required, must differ from `JWT_SECRET`)
 - `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` - Server-side Razorpay
 - `NEXT_PUBLIC_RAZORPAY_KEY_ID` - Client-side Razorpay
 - `BLOB_READ_WRITE_TOKEN` - Vercel Blob storage
