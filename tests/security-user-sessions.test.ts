@@ -176,4 +176,18 @@ describe("Customer sessions", () => {
     } as never);
     assert.equal(token.tokenVersion, 3);
   });
+
+  it("login gives the same answer for unknown, Google-only and wrong-password accounts", async () => {
+    await seedUser();
+    await seedUser({ email: "google@example.com", password: null });
+    const { POST } = await import("@/app/api/auth/login/route");
+    const answers = await Promise.all(
+      ["priya@example.com", "google@example.com", "nobody@example.com"].map(async (email) => {
+        const res = await POST(request("/api/auth/login", "POST", { email, password: "wrong" }));
+        return `${res.status} ${await res.text()}`;
+      })
+    );
+    assert.equal(new Set(answers).size, 1);
+    assert.match(answers[0], /^401 /);
+  });
 });

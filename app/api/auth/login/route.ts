@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getDatabase } from "@/lib/mongodb"
-import { setUserSessionCookie, verifyPassword } from "@/lib/auth"
+import { setUserSessionCookie, verifyLoginPassword } from "@/lib/auth"
 import type { User } from "@/lib/types"
 import { validateRequestBody } from "@/lib/validate"
 import { loginSchema } from "@/lib/validations"
@@ -29,19 +29,14 @@ export async function POST(request: NextRequest) {
     const user =
       (await usersCollection.findOne({ email })) ??
       (await usersCollection.findOne({ email: validation.data.email }))
-    if (!user) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
-    }
 
-    // Check if user has a password (not OAuth user)
-    if (!user.password) {
-      return NextResponse.json({ error: "This account uses social login. Please sign in with your social account." }, { status: 401 })
-    }
-
-    // Verify password
-    const isValid = await verifyPassword(password, user.password)
-    if (!isValid) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
+    // One answer for every failure, so nobody can find out who has an account.
+    const isValid = await verifyLoginPassword(password, user?.password ?? undefined)
+    if (!user || !isValid) {
+      return NextResponse.json(
+        { error: "Invalid email or password. If you signed up with Google, please use Google sign-in." },
+        { status: 401 }
+      )
     }
 
     // Reject deactivated customer accounts
