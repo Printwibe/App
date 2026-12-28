@@ -16,6 +16,18 @@ export async function verifyPassword(password: string, hashedPassword: string): 
   return bcrypt.compare(password, hashedPassword)
 }
 
+let dummyHash: Promise<string> | undefined
+
+/**
+ * Password check for login routes. It takes the same time when the account
+ * does not exist, so response times do not show which emails are registered.
+ */
+export async function verifyLoginPassword(password: string, hash?: string): Promise<boolean> {
+  dummyHash ??= hashPassword("no-such-account")
+  const matches = await verifyPassword(password, hash || (await dummyHash))
+  return Boolean(hash) && matches
+}
+
 export function generateToken(userId: string, role: string): string {
   return jwt.sign({ userId, role }, JWT_SECRET, { expiresIn: "7d" })
 }

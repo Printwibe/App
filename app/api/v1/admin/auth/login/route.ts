@@ -1,50 +1,39 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getDatabase } from "@/lib/mongodb"
-import { verifyPassword, generateAdminToken } from "@/lib/auth"
-import { cookies } from "next/headers"
+import { ADMIN_SESSION_SECONDS, generateAdminToken, verifyLoginPassword } from "@/lib/auth"
+import type { Admin } from "@/lib/types"
+import { validateRequestBody } from "@/lib/validate"
+import { loginSchema } from "@/lib/validations"
+import { clearLoginLimit, limitLogin } from "@/lib/rate-limit"
+import { logError } from "@/lib/logger"
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
-    const { email, password } = body
+    // The schema only accepts text, so a database operator such as
+    // {"$ne": null} can never reach the query below.
+    const validation = await validateRequestBody(loginSchema, request)
+    if (!validation.success) return validation.error
 
-    if (!email || !password) {
-      return NextResponse.json({ error: "Email and password are required" }, { status: 400 })
-    }
+    const { password } = validation.data
+    const email = validation.data.email.toLowerCase()
+
+    const limited = await limitLogin(request, "admin", email)
+    if (limited) return limited
 
     const db = await getDatabase()
-    const adminsCollection = db.collection("admins")
+    const admins = db.collection<Admin>("admins")
+    const admin =
+      (await admins.findOne({ email })) ?? (await admins.findOne({ email: validation.data.email }))
 
-    // Find admin by email
-    const admin = await adminsCollection.findOne({ email })
-    if (!admin) {
+    // One answer for every failure, so nobody can find out which emails are admins.
+    const isValid = await verifyLoginPassword(password, admin?.password)
+    if (!admin || !isValid || admin.status !== "active") {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
     }
 
-    // Check if admin is active
-    if (admin.status !== "active") {
-      return NextResponse.json({ error: "Admin account is inactive" }, { status: 401 })
-    }
+    await clearLoginLimit(request, "admin", email)
 
-    // Verify password
-    const isValid = await verifyPassword(password, admin.password)
-    if (!isValid) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
-    }
-
-    // Generate Admin JWT token (different from user token)
-    const token = generateAdminToken(admin._id.toString())
-
-    // Set admin-specific cookie
-    const cookieStore = await cookies()
-    cookieStore.set("admin-token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-    })
-
-    return NextResponse.json({
+    const response = NextResponse.json({
       message: "Admin login successful",
       admin: {
         id: admin._id,
@@ -52,8 +41,15 @@ export async function POST(request: NextRequest) {
         email: admin.email,
       },
     })
+    response.cookies.set("admin-token", generateAdminToken(admin._id!.toString(), admin.tokenVersion), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: ADMIN_SESSION_SECONDS,
+    })
+    return response
   } catch (error) {
-    console.error("Admin login error:", error)
+    logError(error, { endpoint: "/api/v1/admin/auth/login" })
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
 }

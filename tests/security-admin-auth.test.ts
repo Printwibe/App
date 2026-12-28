@@ -59,6 +59,42 @@ describe("Admin sessions", () => {
     assert.match(res.headers.get("set-cookie") ?? "", /admin-token=;/);
   });
 
+  it("limits login attempts, rejects operators and hides why a login failed", async () => {
+    const { POST } = await import("@/app/api/v1/admin/auth/login/route");
+    const { hashPassword } = await import("@/lib/auth");
+    const password = await hashPassword("correct-password");
+    await db.collection("admins").insertMany([
+      { email: "a@example.com", password, status: "active" },
+      { email: "off@example.com", password, status: "inactive" },
+    ]);
+    const login = (email: unknown, pass: unknown) =>
+      POST(
+        new NextRequest("http://localhost:3000/api/v1/admin/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email, password: pass }),
+        })
+      );
+
+    assert.equal((await login({ $ne: null }, "correct-password")).status, 400);
+
+    const ok = await login("A@example.com", "correct-password");
+    assert.equal(ok.status, 200);
+    assert.match(ok.headers.get("set-cookie") ?? "", /admin-token=.+Max-Age=28800.*HttpOnly/i);
+
+    const failures = await Promise.all([
+      login("a@example.com", "wrong"),
+      login("nobody@example.com", "wrong"),
+      login("off@example.com", "correct-password"),
+    ]);
+    for (const res of failures) {
+      assert.equal(res.status, 401);
+      assert.deepEqual(await res.json(), { error: "Invalid email or password" });
+    }
+
+    for (let i = 0; i < 4; i++) await login("a@example.com", "wrong");
+    assert.equal((await login("a@example.com", "correct-password")).status, 429);
+  });
+
   it("keeps the admin check in every admin API handler", () => {
     const publicRoutes = ["auth/login", "auth/logout"];
     const roots = ["app/api/v1/admin", "app/api/admin"];
