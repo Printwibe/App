@@ -76,4 +76,16 @@ describe("HTML escaping in invoices and emails", () => {
     }
     assert.ok(pages[3].includes('href="https://shop.example/reset-password?token=abc"'));
   });
+
+  it("legal pages keep formatting but lose everything that can run code", async () => {
+    const { sanitizePageHtml } = await import("@/lib/sanitize-page");
+    const clean = sanitizePageHtml(
+      '<h2>Returns</h2><p style="position:fixed" onclick="x()">Read <a href="https://a.example" target="_blank">this</a></p>' +
+        '<ul><li>One</li></ul><script>alert(1)</script><img src="x" onerror="alert(1)">' +
+        '<a href="javascript:alert(1)">bad</a><iframe src="https://evil.example"></iframe><form action="/x"></form>'
+    );
+    assert.match(clean, /<h2>Returns<\/h2><p>Read <a href="https:\/\/a\.example"/);
+    assert.match(clean, /<ul><li>One<\/li><\/ul>/);
+    assert.doesNotMatch(clean, /script|onerror|onclick|style|iframe|form/i);
+  });
 });
