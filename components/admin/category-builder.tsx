@@ -566,7 +566,8 @@ export function CategoryBuilder({ mode, initialData }: CategoryBuilderProps) {
               ) : (
                 <div className="text-center text-[#64748b] space-y-1">
                   <ImagePlus className="h-8 w-8 mx-auto text-[#94a3b8]" />
-                  <p className="text-xs">PNG, JPG or WEBP (max 5MB)</p>
+                  <p className="text-xs font-medium text-[#475569]">1000 × 1000 px (1:1 square)</p>
+                  <p className="text-[11px]">PNG, JPG or WEBP (max 5MB)</p>
                 </div>
               )}
 
@@ -589,7 +590,7 @@ export function CategoryBuilder({ mode, initialData }: CategoryBuilderProps) {
             <Input
               value={form.imageUrl}
               onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
-              placeholder="Or paste an image URL"
+              placeholder="Or paste an image URL (1000 × 1000 px)"
               className="border-[#e2e8f0] text-xs h-8 bg-white"
             />
           </div>
@@ -763,6 +764,7 @@ export function CategoryBuilder({ mode, initialData }: CategoryBuilderProps) {
                         <div className="h-full w-full flex flex-col items-center justify-center text-[#94a3b8] text-xs gap-1.5 p-4 text-center">
                           <ImagePlus className="h-8 w-8" />
                           <span>Upload a blank mockup image to preview</span>
+                          <span className="text-[11px] text-[#64748b]">Recommended: 1200 × 1200 px (1:1 square)</span>
                         </div>
                       )}
                       <div
@@ -824,14 +826,14 @@ export function CategoryBuilder({ mode, initialData }: CategoryBuilderProps) {
                             disabled={uploadingMockupIdx === idx}
                           />
                         </label>
-                        <span className="text-[11px] text-[#64748b]">Optional</span>
+                        <span className="text-[11px] text-[#64748b]">Optional · 1200 × 1200 px (1:1)</span>
                       </div>
                       <Input
                         value={tpl.mockupUrl}
                         onChange={(e) =>
                           updatePreviewTemplate(idx, { mockupUrl: e.target.value })
                         }
-                        placeholder="Or paste a mockup image URL (optional)"
+                        placeholder="Or paste a mockup URL (1200 × 1200 px, optional)"
                         className="bg-white border-[#e2e8f0] h-8 text-xs"
                       />
                     </div>
