@@ -43,7 +43,9 @@ export const authOptions: NextAuthOptions = {
           const db = await getDatabase()
           const email = user.email?.toLowerCase()
 
-          if (!email) {
+          // Accounts are matched by email, so Google must confirm the user owns it.
+          const emailVerified = (profile as { email_verified?: boolean } | undefined)?.email_verified
+          if (!email || !emailVerified) {
             return false
           }
 
@@ -57,11 +59,18 @@ export const authOptions: NextAuthOptions = {
               return false
             }
 
-            // Update last login and Google info if needed
+            // Registration does not prove who owns the email. If the password was
+            // never confirmed by email, someone else may have set it, so remove it
+            // and end its sessions. The owner can set a new one with "Forgot password".
+            const dropPassword = Boolean(existingUser.password) && !existingUser.emailVerified
+
             await db.collection<User>("users").updateOne(
-              { email: email },
+              { _id: existingUser._id },
               {
+                ...(dropPassword && { $inc: { tokenVersion: 1 } }),
                 $set: {
+                  ...(dropPassword && { password: null }),
+                  emailVerified: true,
                   image: user.image || existingUser.image,
                   provider: "google",
                   googleId: account.providerAccountId,
@@ -77,6 +86,7 @@ export const authOptions: NextAuthOptions = {
               image: user.image || null,
               provider: "google",
               googleId: account.providerAccountId,
+              emailVerified: true,
               role: "user",
               phone: null,
               dob: null,

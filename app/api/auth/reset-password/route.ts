@@ -112,7 +112,7 @@ export async function POST(request: NextRequest) {
     await db.collection("users").updateOne(
       { _id: record.userId },
       // Raising tokenVersion signs out every device, including an attacker's.
-      { $set: { password: hashedPassword, updatedAt: now }, $inc: { tokenVersion: 1 } }
+      { $set: { password: hashedPassword, emailVerified: true, updatedAt: now }, $inc: { tokenVersion: 1 } }
     )
 
     // Invalidate any other pending reset links for this user

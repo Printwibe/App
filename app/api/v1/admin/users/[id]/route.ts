@@ -56,7 +56,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const body = await request.json()
 
     // Don't allow password update through this endpoint
-    const { password, tokenVersion, ...updateData } = body
+    const { password, tokenVersion, emailVerified, ...updateData } = body
 
     // Validate status if provided
     if (updateData.status && !["active", "inactive"].includes(updateData.status)) {

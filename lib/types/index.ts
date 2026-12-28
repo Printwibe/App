@@ -21,6 +21,7 @@ export interface User {
   dob?: Date | null;
   role: "user" | "admin";
   status?: "active" | "inactive";
+  emailVerified?: boolean; // Set after Google sign-in or a password reset by email
   tokenVersion?: number; // Raised to sign the user out everywhere
   addresses: Address[];
   // OAuth fields

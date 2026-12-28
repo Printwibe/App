@@ -113,6 +113,32 @@ describe("Customer sessions", () => {
     }
   });
 
+  it("Google sign-in removes a password that was never confirmed by email", async () => {
+    const userId = await seedUser();
+    const attacker = await login("old-password");
+    const { authOptions } = await import("@/lib/auth/next-auth");
+    const googleSignIn = (email_verified: boolean) =>
+      authOptions.callbacks!.signIn!({
+        user: { email: "priya@example.com" },
+        account: { provider: "google", providerAccountId: "g1" },
+        profile: { email_verified },
+      } as never);
+    const load = () => db.collection("users").findOne({ _id: userId });
+
+    assert.equal(await googleSignIn(false), false);
+    assert.ok((await load())?.password, "an unverified Google email changes nothing");
+
+    assert.equal(await googleSignIn(true), true);
+    assert.equal((await load())?.password, null);
+    assert.equal(await isSignedIn(attacker), false);
+
+    // A password set through the reset email belongs to the owner and stays.
+    await db.collection("users").updateOne({ _id: userId }, { $set: { password: "owner-hash" } });
+    assert.equal(await googleSignIn(true), true);
+    assert.equal((await load())?.password, "owner-hash");
+    assert.equal((await load())?.tokenVersion, 1);
+  });
+
   it("stores the token version in the Google session", async () => {
     await seedUser({ tokenVersion: 3 });
     const { authOptions } = await import("@/lib/auth/next-auth");
