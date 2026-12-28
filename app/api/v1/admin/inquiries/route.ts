@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
+import { containsText } from "@/lib/search";
 import { requireAdmin } from "@/lib/admin-auth";
 import type { BulkInquiry, ContactInquiry } from "@/lib/types";
 
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (searchParam) {
-      const regex = { $regex: searchParam, $options: "i" };
+      const regex = containsText(searchParam);
       if (typeParam === "bulk") {
         filter.$or = [
           { name: regex },

@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDatabase } from "@/lib/mongodb";
+import { containsText, getPaging } from "@/lib/search";
 import { requireAdmin } from "@/lib/admin-auth";
 import { createProductSchema } from "@/lib/validations";
 import {
@@ -22,7 +23,6 @@ export async function GET(request: NextRequest) {
     const categoryParam = searchParams.get("category")?.trim();
     const activeParam = searchParams.get("active");
     const limitParam = searchParams.get("limit");
-    const pageParam = searchParams.get("page");
 
     const db = await getDatabase();
     const productsCollection = db.collection<Product>("products");
@@ -70,9 +70,9 @@ export async function GET(request: NextRequest) {
 
     if (search) {
       const searchClauses = [
-        { name: { $regex: search, $options: "i" } },
-        { slug: { $regex: search, $options: "i" } },
-        { "variants.sku": { $regex: search, $options: "i" } },
+        { name: containsText(search) },
+        { slug: containsText(search) },
+        { "variants.sku": containsText(search) },
       ];
       if (query.$or) {
         query.$and = [{ $or: query.$or }, { $or: searchClauses }];
@@ -85,11 +85,11 @@ export async function GET(request: NextRequest) {
     const total = await productsCollection.countDocuments(query);
     let cursor = productsCollection.find(query).sort({ createdAt: -1 });
 
-    const limit = limitParam ? Math.max(1, Number.parseInt(limitParam, 10) || 20) : 0;
-    const page = pageParam ? Math.max(1, Number.parseInt(pageParam, 10) || 1) : 1;
-
+    // Without a limit the admin product list shows everything.
+    const { page, limit: pageSize, skip } = getPaging(searchParams);
+    const limit = limitParam ? pageSize : 0;
     if (limit > 0) {
-      cursor = cursor.skip((page - 1) * limit).limit(limit);
+      cursor = cursor.skip(skip).limit(limit);
     }
 
     const rawProducts = await cursor.toArray();

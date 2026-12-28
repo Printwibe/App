@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getDatabase } from "@/lib/mongodb"
+import { containsText, getPaging } from "@/lib/search"
 import { requireAdmin } from "@/lib/admin-auth"
 import type { Order } from "@/lib/types"
 
@@ -15,14 +16,11 @@ export async function GET(request: NextRequest) {
 
     // Get query parameters
     const searchParams = request.nextUrl.searchParams
-    const page = parseInt(searchParams.get("page") || "1")
-    const limit = parseInt(searchParams.get("limit") || "20")
+    const { page, limit, skip } = getPaging(searchParams)
     const status = searchParams.get("status") // Filter by order status
     const paymentStatus = searchParams.get("paymentStatus")
     const search = searchParams.get("search") // Search by order ID or user email
     const userId = searchParams.get("userId") // Filter by specific user
-
-    const skip = (page - 1) * limit
 
     const db = await getDatabase()
     const ordersCollection = db.collection<Order>("orders")
@@ -49,8 +47,8 @@ export async function GET(request: NextRequest) {
 
     if (search) {
       filter.$or = [
-        { orderId: { $regex: search, $options: "i" } },
-        { "shippingAddress.email": { $regex: search, $options: "i" } },
+        { orderId: containsText(search) },
+        { "shippingAddress.email": containsText(search) },
       ]
     }
 
